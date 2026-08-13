@@ -16,13 +16,15 @@ export async function notifyOpsTelegram(
       env.TELEGRAM_OPS_BOT_TOKEN ||
       process.env.TELEGRAM_OPS_BOT_TOKEN ||
       process.env.TELEGRAM_BOT_TOKEN ||
-      '[REDACTED CREDENTIAL]';
+      '';
 
     const chatId =
       env.TELEGRAM_OPS_CHAT_ID ||
       process.env.TELEGRAM_OPS_CHAT_ID ||
+      process.env.TELEGRAM_CHANNEL_ID ||
+      process.env.TELEGRAM_ADMIN_CHANNEL_ID ||
       process.env.TELEGRAM_ADMIN_CHAT_ID ||
-      '[REDACTED PRIVATE DATA]';
+      '';
 
     if (!token || !chatId) return;
 
