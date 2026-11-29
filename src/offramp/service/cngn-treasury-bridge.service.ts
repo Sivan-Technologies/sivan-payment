@@ -1109,6 +1109,60 @@ export class CngnTreasuryBridgeService {
     return await this.updateAfterDispatch(intent.id, mapped, transfer.providerTransferId || intent.providerReference || null);
   }
 
+  /**
+   * Idempotently applies a cryptographically verified outbound transfer webhook
+   * (transfer.success / transfer.failed / transfer.reversed) to the matching
+   * cngn_treasury_payout_intents row by merchant_tx_ref or provider_reference.
+   */
+  public async handleOutboundTransferWebhook(params: {
+    provider: string;
+    eventType: 'transfer.success' | 'transfer.failed' | 'transfer.reversed';
+    providerRef: string;
+  }): Promise<{ matched: boolean; intentId?: string; status?: CngnIntentStatus }> {
+    const cleanRef = String(params.providerRef || '').trim();
+    if (!cleanRef) return { matched: false };
+
+    await this.ensureSchema();
+    const targetStatus: CngnIntentStatus =
+      params.eventType === 'transfer.success'
+        ? 'COMPLETED'
+        : params.eventType === 'transfer.reversed'
+          ? 'PAYOUT_REVERSED'
+          : 'PAYOUT_FAILED';
+
+    const pool = this.getPool();
+    if (!pool) {
+      for (const rec of this.memoryIntents.values()) {
+        if (rec.merchantTxRef === cleanRef || rec.providerReference === cleanRef) {
+          if (rec.status === 'COMPLETED' && targetStatus !== 'PAYOUT_REVERSED') {
+            return { matched: true, intentId: rec.id, status: rec.status };
+          }
+          rec.status = targetStatus;
+          if (targetStatus === 'COMPLETED') rec.completedAt = new Date().toISOString();
+          return { matched: true, intentId: rec.id, status: rec.status };
+        }
+      }
+      return { matched: false };
+    }
+
+    const found = await pool.query(
+      `SELECT id, status FROM cngn_treasury_payout_intents
+       WHERE merchant_tx_ref = $1 OR provider_reference = $1
+       LIMIT 1`,
+      [cleanRef]
+    );
+    const row = found.rows[0];
+    if (!row) return { matched: false };
+
+    // Never downgrade COMPLETED unless an authoritative reversal arrives
+    if (row.status === 'COMPLETED' && targetStatus !== 'PAYOUT_REVERSED') {
+      return { matched: true, intentId: String(row.id), status: 'COMPLETED' };
+    }
+
+    const updated = await this.updateAfterDispatch(String(row.id), targetStatus, cleanRef);
+    return { matched: true, intentId: updated.id, status: updated.status };
+  }
+
   private async acquireDispatchLock(
     intentId: string,
     txHashLower: string,
