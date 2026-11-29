@@ -886,18 +886,21 @@ export async function getAdminNgnLedgerDashboard(options: {
     otherOutflowNgn: round2(userRows.reduce((s, r) => s + r.outflowBreakdown.otherOutflowNgn, 0)),
   };
 
-  // Match NGN provider float telemetry
+  // Match active NGN payout rail float telemetry (never fall back to inactive Paystack or VTU pool)
   const ngnFloatMonitors = (floatTelemetry?.floats ?? []).filter(
     (f) => String(f.currency || '').toUpperCase() === 'NGN'
   );
+  const activePayoutFloats = ngnFloatMonitors.filter(
+    (f) => f.category === 'payout' && f.status !== 'unreachable'
+  );
   const primaryPayoutFloat =
-    ngnFloatMonitors.find((f) => f.providerId.includes(activeRail) || f.providerId === 'paystack_payout') ||
-    ngnFloatMonitors[0] ||
+    activePayoutFloats.find((f) => f.providerId.includes(activeRail)) ||
+    activePayoutFloats[0] ||
     null;
 
   const providerFloatAvailableNgn =
-    primaryPayoutFloat && primaryPayoutFloat.status !== 'unreachable'
-      ? round2(Number(primaryPayoutFloat.availableBalance ?? 0))
+    activePayoutFloats.length > 0
+      ? round2(activePayoutFloats.reduce((sum, f) => sum + Number(f.availableBalance ?? 0), 0))
       : null;
 
   const surplusOrDeficitNgn =

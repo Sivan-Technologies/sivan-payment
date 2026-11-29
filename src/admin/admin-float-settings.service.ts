@@ -2,11 +2,32 @@ import { db } from '../database/json-database.js';
 import { createAuditLog } from '../audit/audit.service.js';
 import { nowIso } from '../shared/id.js';
 import type { AdminFloatSettings, FloatBalanceResult } from '../monitoring/provider-float/float-adapter.interface.js';
-import { providerFloatRegistry } from '../monitoring/provider-float/float-registry.js';
+import { providerFloatRegistry, railNameToFloatProviderId } from '../monitoring/provider-float/float-registry.js';
+import { getActiveBankingRailName } from '../banking-rail/banking-rail-registry.js';
 
 export function defaultFloatSettings(): AdminFloatSettings {
   return {
     monitors: {
+      nomba_payout: {
+        providerId: 'nomba_payout',
+        name: 'Nomba NGN Payout Pool',
+        category: 'payout',
+        currency: 'NGN',
+        warningThreshold: 50000,
+        criticalThreshold: 10000,
+        enabled: true,
+        alertCooldownMinutes: 60,
+      },
+      ninepsb_payout: {
+        providerId: 'ninepsb_payout',
+        name: '9PSB NGN Payout Pool',
+        category: 'payout',
+        currency: 'NGN',
+        warningThreshold: 50000,
+        criticalThreshold: 10000,
+        enabled: true,
+        alertCooldownMinutes: 60,
+      },
       paystack_payout: {
         providerId: 'paystack_payout',
         name: 'Paystack NGN Payout Pool',
@@ -14,7 +35,7 @@ export function defaultFloatSettings(): AdminFloatSettings {
         currency: 'NGN',
         warningThreshold: 50000,
         criticalThreshold: 10000,
-        enabled: true,
+        enabled: false,
         alertCooldownMinutes: 60,
       },
       vtu_utility: {
@@ -109,6 +130,40 @@ export async function updateAdminFloatSettings(
   return next;
 }
 
+async function resolveActivePayoutFloatIds(): Promise<Set<string>> {
+  const ids = new Set<string>();
+  const primaryRail = getActiveBankingRailName();
+  const primaryId = railNameToFloatProviderId(primaryRail);
+  if (primaryId) ids.add(primaryId);
+
+  try {
+    const { cngnTreasuryBridgeService } = await import('../offramp/service/cngn-treasury-bridge.service.js');
+    const bridgeSettings = await cngnTreasuryBridgeService.getSettings();
+    const bridgeRails =
+      bridgeSettings.routingMode === 'multi'
+        ? bridgeSettings.providerPriority
+        : [bridgeSettings.activePayoutProvider];
+    for (const rail of bridgeRails) {
+      const floatId = railNameToFloatProviderId(rail);
+      if (floatId) ids.add(floatId);
+    }
+  } catch {
+    // Fallback cleanly to primary banking rail if bridge settings are unavailable
+  }
+
+  return ids;
+}
+
+export async function getLiveFloatBalanceForRail(railName: string): Promise<number | null> {
+  const floatId = railNameToFloatProviderId(railName);
+  if (!floatId) return null;
+  const adapter = providerFloatRegistry.get(floatId);
+  if (!adapter || !adapter.isConfigured()) return null;
+  const result = await adapter.fetchFloatBalance();
+  if (result.status === 'unreachable') return null;
+  return result.availableBalance;
+}
+
 export async function getLiveFloatTelemetry(): Promise<{
   settings: AdminFloatSettings;
   floats: Array<FloatBalanceResult & {
@@ -117,7 +172,8 @@ export async function getLiveFloatTelemetry(): Promise<{
   }>;
 }> {
   const settings = await getAdminFloatSettings();
-  const adapters = providerFloatRegistry.getEnabled(settings);
+  const activePayoutFloatIds = await resolveActivePayoutFloatIds();
+  const adapters = providerFloatRegistry.getEnabled(settings, activePayoutFloatIds);
 
   const results = await Promise.all(
     adapters.map(async (adapter) => {
