@@ -46,6 +46,7 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
         const auth = (request as any).developerAuth as DeveloperAuthContext;
         const body = request.body || ({} as any);
         const intent = await cngnTreasuryBridgeService.createPayoutIntent({
+          requestId: String(request.id),
           environment: auth.isLive ? 'live' : 'sandbox',
           partnerKeyId: auth.keyId,
           agentId: body.agentId,

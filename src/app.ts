@@ -62,6 +62,8 @@ function normalizeAdminAliasUrl(rawUrl = '') {
 
 export async function buildApp() {
   const app = Fastify({
+    requestIdHeader: 'x-sivan-request-id',
+    requestIdLogLabel: 'requestId',
     rewriteUrl: (request) => normalizeAdminAliasUrl(request.url),
     logger: {
       level: env.LOG_LEVEL,
