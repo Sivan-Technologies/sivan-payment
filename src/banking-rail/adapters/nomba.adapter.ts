@@ -43,6 +43,32 @@ interface NombaTokenCache {
   expiresAt: number;
 }
 
+/**
+ * Official Nomba v1.0.0 HmacSHA256 canonical signing string:
+ * event_type:requestId:userId:walletId:transactionId:type:time:responseCode:timeStamp
+ */
+function buildNombaCanonicalV1String(payload: any, timestamp: string): string {
+  const data = payload?.data || {};
+  const merchant = data?.merchant || {};
+  const transaction = data?.transaction || {};
+  const norm = (v: unknown): string => {
+    if (v === undefined || v === null) return '';
+    const s = String(v);
+    return s === 'null' ? '' : s;
+  };
+  return [
+    norm(payload?.event_type || payload?.eventType),
+    norm(payload?.requestId || payload?.request_id),
+    norm(merchant.userId),
+    norm(merchant.walletId),
+    norm(transaction.transactionId || transaction.id),
+    norm(transaction.type),
+    norm(transaction.time || transaction.timeCreated || transaction.createdAt),
+    norm(transaction.responseCode),
+    norm(timestamp),
+  ].join(':');
+}
+
 function buildNombaWebhookString(payload: any, timestamp: string, missingValue: '' | 'undefined'): string {
   const data = payload?.data || {};
   const transaction = data?.transaction || data || {};
@@ -356,6 +382,7 @@ export class NombaBankingRailAdapter implements IBankingRailAdapter {
       try {
         const parsed = JSON.parse(bodyStr);
         candidates.push(
+          buildNombaCanonicalV1String(parsed, timestamp),
           buildNombaWebhookString(parsed, timestamp, ''),
           buildNombaWebhookString(parsed, timestamp, 'undefined')
         );
@@ -431,31 +458,48 @@ export class NombaBankingRailAdapter implements IBankingRailAdapter {
       };
     }
 
-    // 2. Outbound Transfer Events
-    if (eventType.includes('transfer')) {
-      const providerRef = String(tx.merchantTxRef || tx.transactionId || tx.id || '');
+    // 2. Outbound Transfer / Payout Events (Nomba sends payout_success, payout_failed, payout_reversed, transfer_*)
+    if (eventType.includes('transfer') || eventType.includes('payout')) {
+      const providerRef = String(
+        tx.merchantTxRef || tx.meta?.merchantTxRef || tx.transactionId || tx.id || ''
+      ).trim();
       const statusStr = String(tx.status || '').toLowerCase();
-      const amountKobo = Math.round(Number(tx.amount || 0) * 100);
+      const amountKobo = Math.round(Number(tx.transactionAmount || tx.amount || 0) * 100);
 
-      if (statusStr === 'success' || statusStr === 'successful' || statusStr === 'completed') {
+      if (
+        eventType.includes('revers') ||
+        statusStr === 'reversed' ||
+        statusStr === 'refund' ||
+        statusStr === 'refunded'
+      ) {
         return {
-          type: 'transfer.success',
+          type: 'transfer.reversed',
           providerRef,
           amountKobo,
         };
       }
 
-      if (statusStr === 'failed' || statusStr === 'failure' || statusStr === 'rejected') {
+      if (
+        eventType.includes('fail') ||
+        statusStr === 'failed' ||
+        statusStr === 'failure' ||
+        statusStr === 'rejected'
+      ) {
         return {
           type: 'transfer.failed',
           providerRef,
-          reason: String(tx.failureReason || tx.message || 'Transfer failed'),
+          reason: String(tx.failureReason || tx.message || tx.responseMessage || 'Transfer failed'),
         };
       }
 
-      if (statusStr === 'reversed' || statusStr === 'refund' || statusStr === 'refunded') {
+      if (
+        eventType.includes('success') ||
+        statusStr === 'success' ||
+        statusStr === 'successful' ||
+        statusStr === 'completed'
+      ) {
         return {
-          type: 'transfer.reversed',
+          type: 'transfer.success',
           providerRef,
           amountKobo,
         };

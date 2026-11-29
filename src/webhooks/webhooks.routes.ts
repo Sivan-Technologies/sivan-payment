@@ -5,6 +5,7 @@ import { processMoneyGramWebhook, MoneyGramWebhookError } from './moneygramWebho
 import { getBankingRailAdapter } from '../banking-rail/banking-rail-registry.js';
 import { sivanCheckoutService } from '../ngn/service/sivan-checkout.service.js';
 import { alertWebhookFailure } from '../monitoring/telegram-ops-alert.js';
+import { cngnTreasuryBridgeService } from '../offramp/service/cngn-treasury-bridge.service.js';
 
 export async function webhooksRoutes(app: FastifyInstance) {
   app.post('/api/webhooks/bridge', async (request, reply) => {
@@ -217,6 +218,16 @@ export async function webhooksRoutes(app: FastifyInstance) {
         }
       }
 
+      if (event.type === 'transfer.success' || event.type === 'transfer.failed' || event.type === 'transfer.reversed') {
+        await cngnTreasuryBridgeService
+          .handleOutboundTransferWebhook({
+            provider: 'nomba',
+            eventType: event.type,
+            providerRef: event.providerRef,
+          })
+          .catch((err) => console.warn('[nomba-webhook] cNGN bridge transfer sync error:', err?.message || err));
+      }
+
       return reply.code(200).send({ status: 'received', eventType: event.type });
     } catch (err: any) {
       console.error('[nomba-webhook] Webhook processing error:', err.message);
@@ -290,6 +301,16 @@ export async function webhooksRoutes(app: FastifyInstance) {
         }
       }
 
+      if (event.type === 'transfer.success' || event.type === 'transfer.failed' || event.type === 'transfer.reversed') {
+        await cngnTreasuryBridgeService
+          .handleOutboundTransferWebhook({
+            provider: '9psb',
+            eventType: event.type,
+            providerRef: event.providerRef,
+          })
+          .catch((err) => console.warn('[9psb-webhook] cNGN bridge transfer sync error:', err?.message || err));
+      }
+
       return reply.code(200).send({ status: 'received', eventType: event.type });
     } catch (err: any) {
       console.error('[9psb-webhook] Webhook processing error:', err.message);
@@ -344,6 +365,13 @@ export async function webhooksRoutes(app: FastifyInstance) {
       }
 
       if (event.type === 'transfer.success' || event.type === 'transfer.failed' || event.type === 'transfer.reversed') {
+        await cngnTreasuryBridgeService
+          .handleOutboundTransferWebhook({
+            provider: 'aggregator',
+            eventType: event.type,
+            providerRef: event.providerRef,
+          })
+          .catch((err) => console.warn('[aggregator-webhook] cNGN bridge transfer sync error:', err?.message || err));
         return reply.code(200).send({ status: 'success', event: event.type, providerRef: event.providerRef });
       }
 
