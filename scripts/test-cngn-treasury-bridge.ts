@@ -222,6 +222,28 @@ async function run() {
     (e: any) => e instanceof CngnBridgeError && e.code === 'TX_ALREADY_REDEEMED'
   );
 
+  // 9. Multi-Route pre-dispatch fallback (switches to 9psb when nomba float is low; single mode pauses)
+  const floatMap: Record<string, number> = { nomba: 5000, '9psb': 250000 };
+  const multiSvc = new CngnTreasuryBridgeService({
+    useMemoryStore: true,
+    getAdapter: (name) => ({ providerName: name || 'nomba' } as any),
+    getAvailableFloatNgn: async (provider) => floatMap[provider] ?? 0,
+  });
+  await multiSvc.updateSettings(
+    { routingMode: 'single', activePayoutProvider: 'nomba', lowFloatPauseNgn: 10000 },
+    'founder'
+  );
+  await assert.rejects(
+    () => multiSvc.selectPayoutProvider({ ...(multiSvc as any).memorySettings }, 20000),
+    (e: any) => e instanceof CngnBridgeError && e.code === 'LOW_FLOAT_PAUSED'
+  );
+  const multiSettings = await multiSvc.updateSettings(
+    { routingMode: 'multi', providerPriority: ['nomba', '9psb'], lowFloatPauseNgn: 10000 },
+    'founder'
+  );
+  const chosenRail = await multiSvc.selectPayoutProvider(multiSettings, 20000);
+  assert.equal(chosenRail, '9psb');
+
   console.log('ALL_CNGN_BRIDGE_SECURITY_TESTS_PASSED');
 }
 

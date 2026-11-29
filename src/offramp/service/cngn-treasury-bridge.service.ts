@@ -22,9 +22,15 @@ export type CngnIntentStatus =
   | 'EXPIRED'
   | 'SANDBOX_SIMULATED';
 
+export type CngnRoutingMode = 'single' | 'multi';
+
+export const ALLOWED_PAYOUT_PROVIDERS = ['nomba', '9psb', 'paystack'] as const;
+
 export interface CngnBridgeSettings {
   bridgeEnabled: boolean;
+  routingMode: CngnRoutingMode;
   activePayoutProvider: string;
+  providerPriority: string[];
   lowFloatPauseNgn: number;
   minPerTxNgn: number;
   maxPerTxNgn: number;
@@ -147,10 +153,26 @@ export interface CngnBridgeDeps {
   getAvailableFloatNgn?: (providerName: string) => Promise<number | null>;
 }
 
+function normalizeProviderPriority(list: unknown, fallbackPrimary: string): string[] {
+  const allowed = new Set<string>(ALLOWED_PAYOUT_PROVIDERS);
+  const raw = Array.isArray(list) ? list : [];
+  const cleaned: string[] = [];
+  for (const item of raw) {
+    const p = String(item || '').toLowerCase().trim();
+    if (allowed.has(p) && !cleaned.includes(p)) cleaned.push(p);
+  }
+  if (cleaned.length > 0) return cleaned;
+  const primary = allowed.has(fallbackPrimary) ? fallbackPrimary : 'nomba';
+  return primary === 'nomba' ? ['nomba', '9psb'] : [primary, 'nomba'];
+}
+
 function defaultSettingsFromEnv(): CngnBridgeSettings {
+  const primary = (process.env.BANKING_RAIL_PROVIDER || 'nomba').toLowerCase().trim();
   return {
     bridgeEnabled: String(process.env.CNGN_TREASURY_BRIDGE_ENABLED || 'false').toLowerCase() === 'true',
-    activePayoutProvider: (process.env.BANKING_RAIL_PROVIDER || 'nomba').toLowerCase().trim(),
+    routingMode: 'single',
+    activePayoutProvider: primary,
+    providerPriority: normalizeProviderPriority(undefined, primary),
     lowFloatPauseNgn: Number(process.env.CNGN_BRIDGE_MIN_FLOAT_NGN || 10000),
     minPerTxNgn: Number(process.env.CNGN_BRIDGE_MIN_PER_TX_NGN || 2000),
     maxPerTxNgn: Number(process.env.CNGN_BRIDGE_MAX_PER_TX_NGN || 50000),
@@ -203,7 +225,9 @@ export class CngnTreasuryBridgeService {
       CREATE TABLE IF NOT EXISTS cngn_bridge_settings (
         id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
         bridge_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+        routing_mode TEXT NOT NULL DEFAULT 'single',
         active_payout_provider TEXT NOT NULL DEFAULT 'nomba',
+        provider_priority TEXT[] NOT NULL DEFAULT ARRAY['nomba','9psb'],
         low_float_pause_ngn NUMERIC(18,2) NOT NULL DEFAULT 10000,
         min_per_tx_ngn NUMERIC(18,2) NOT NULL DEFAULT 2000,
         max_per_tx_ngn NUMERIC(18,2) NOT NULL DEFAULT 50000,
@@ -217,6 +241,11 @@ export class CngnTreasuryBridgeService {
         updated_by TEXT NOT NULL DEFAULT 'env-seed',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      ALTER TABLE cngn_bridge_settings
+        ADD COLUMN IF NOT EXISTS routing_mode TEXT NOT NULL DEFAULT 'single';
+      ALTER TABLE cngn_bridge_settings
+        ADD COLUMN IF NOT EXISTS provider_priority TEXT[] NOT NULL DEFAULT ARRAY['nomba','9psb'];
 
       CREATE TABLE IF NOT EXISTS cngn_partner_kyc_profiles (
         partner_key_id TEXT PRIMARY KEY,
@@ -317,9 +346,14 @@ export class CngnTreasuryBridgeService {
     const res = await pool.query('SELECT * FROM cngn_bridge_settings WHERE id = 1');
     const r = res.rows[0];
     if (!r) return defaultSettingsFromEnv();
+    const activeProvider = String(r.active_payout_provider || 'nomba').toLowerCase().trim();
+    const routingMode: CngnRoutingMode =
+      String(r.routing_mode || 'single').toLowerCase() === 'multi' ? 'multi' : 'single';
     return {
       bridgeEnabled: Boolean(r.bridge_enabled),
-      activePayoutProvider: String(r.active_payout_provider),
+      routingMode,
+      activePayoutProvider: activeProvider,
+      providerPriority: normalizeProviderPriority(r.provider_priority, activeProvider),
       lowFloatPauseNgn: Number(r.low_float_pause_ngn),
       minPerTxNgn: Number(r.min_per_tx_ngn),
       maxPerTxNgn: Number(r.max_per_tx_ngn),
@@ -341,9 +375,22 @@ export class CngnTreasuryBridgeService {
   ): Promise<CngnBridgeSettings> {
     await this.ensureSchema();
     const current = await this.getSettings();
+    const rawRoutingMode = patch.routingMode ?? current.routingMode;
+    const routingMode: CngnRoutingMode = rawRoutingMode === 'multi' ? 'multi' : 'single';
+    const activePayoutProvider = String(patch.activePayoutProvider ?? current.activePayoutProvider)
+      .toLowerCase()
+      .trim();
+    const providerPriority = normalizeProviderPriority(
+      patch.providerPriority ?? current.providerPriority,
+      activePayoutProvider
+    );
+
     const next: CngnBridgeSettings = {
       ...current,
       ...patch,
+      routingMode,
+      activePayoutProvider,
+      providerPriority,
       updatedBy,
       updatedAt: new Date().toISOString(),
     };
@@ -353,6 +400,13 @@ export class CngnTreasuryBridgeService {
     }
     if (next.feeTier1Ngn < 0 || next.feeTier2Ngn < 0 || next.feeTier3Ngn < 0) {
       throw new CngnBridgeError(400, 'INVALID_FEES', 'Fee tiers must be non-negative.');
+    }
+    if (!ALLOWED_PAYOUT_PROVIDERS.includes(next.activePayoutProvider as any)) {
+      throw new CngnBridgeError(
+        400,
+        'INVALID_PROVIDER',
+        `activePayoutProvider must be one of: ${ALLOWED_PAYOUT_PROVIDERS.join(', ')}.`
+      );
     }
 
     const pool = this.getPool();
@@ -364,23 +418,27 @@ export class CngnTreasuryBridgeService {
     await pool.query(
       `UPDATE cngn_bridge_settings SET
         bridge_enabled = $1,
-        active_payout_provider = $2,
-        low_float_pause_ngn = $3,
-        min_per_tx_ngn = $4,
-        max_per_tx_ngn = $5,
-        daily_global_cap_ngn = $6,
-        default_partner_daily_cap_ngn = $7,
-        per_recipient_24h_cap_ngn = $8,
-        fee_tier_1_ngn = $9,
-        fee_tier_2_ngn = $10,
-        fee_tier_3_ngn = $11,
-        fraud_fail_closed_threshold_ngn = $12,
-        updated_by = $13,
+        routing_mode = $2,
+        active_payout_provider = $3,
+        provider_priority = $4,
+        low_float_pause_ngn = $5,
+        min_per_tx_ngn = $6,
+        max_per_tx_ngn = $7,
+        daily_global_cap_ngn = $8,
+        default_partner_daily_cap_ngn = $9,
+        per_recipient_24h_cap_ngn = $10,
+        fee_tier_1_ngn = $11,
+        fee_tier_2_ngn = $12,
+        fee_tier_3_ngn = $13,
+        fraud_fail_closed_threshold_ngn = $14,
+        updated_by = $15,
         updated_at = NOW()
       WHERE id = 1`,
       [
         next.bridgeEnabled,
+        next.routingMode,
         next.activePayoutProvider,
+        next.providerPriority,
         next.lowFloatPauseNgn,
         next.minPerTxNgn,
         next.maxPerTxNgn,
@@ -395,6 +453,53 @@ export class CngnTreasuryBridgeService {
       ]
     );
     return this.getSettings();
+  }
+
+  /**
+   * Pre-dispatch payout rail selection.
+   * - single: pins strictly to activePayoutProvider and enforces its float floor.
+   * - multi: picks the highest-priority rail in providerPriority that is available and above lowFloatPauseNgn.
+   * NEVER used for post-dispatch timeout failover (anti-double-payout invariant).
+   */
+  public async selectPayoutProvider(settings: CngnBridgeSettings, requiredNetNgn: number): Promise<string> {
+    const adapterLookup = this.deps.getAdapter || getBankingRailAdapter;
+    const candidates =
+      settings.routingMode === 'multi'
+        ? normalizeProviderPriority(settings.providerPriority, settings.activePayoutProvider)
+        : [settings.activePayoutProvider];
+
+    for (const candidate of candidates) {
+      try {
+        adapterLookup(candidate);
+      } catch {
+        if (settings.routingMode === 'single') {
+          throw new CngnBridgeError(503, 'PROVIDER_UNAVAILABLE', `Configured payout rail "${candidate}" is unavailable.`);
+        }
+        continue;
+      }
+
+      if (this.deps.getAvailableFloatNgn) {
+        const availableFloat = await this.deps.getAvailableFloatNgn(candidate);
+        if (availableFloat !== null && availableFloat < requiredNetNgn + settings.lowFloatPauseNgn) {
+          if (settings.routingMode === 'single') {
+            throw new CngnBridgeError(
+              503,
+              'LOW_FLOAT_PAUSED',
+              'Settlement float is below safety threshold. Payouts temporarily paused.'
+            );
+          }
+          continue;
+        }
+      }
+
+      return candidate;
+    }
+
+    throw new CngnBridgeError(
+      503,
+      'LOW_FLOAT_PAUSED',
+      'No enabled payout rail has sufficient settlement float above safety threshold.'
+    );
   }
 
   public calculateUnifiedFee(grossNgn: number, settings: CngnBridgeSettings): number {
@@ -681,10 +786,7 @@ export class CngnTreasuryBridgeService {
         throw new CngnBridgeError(429, 'RECIPIENT_24H_CAP_EXCEEDED', 'Recipient NUBAN 24-hour payout limit reached.');
       }
       if (this.deps.getAvailableFloatNgn) {
-        const availableFloat = await this.deps.getAvailableFloatNgn(settings.activePayoutProvider);
-        if (availableFloat !== null && availableFloat < netPayoutNgn + settings.lowFloatPauseNgn) {
-          throw new CngnBridgeError(503, 'LOW_FLOAT_PAUSED', 'Settlement float is below safety threshold. Payouts temporarily paused.');
-        }
+        await this.selectPayoutProvider(settings, netPayoutNgn);
       }
     }
 
@@ -944,7 +1046,7 @@ export class CngnTreasuryBridgeService {
 
     // Atomic anti-double-spend lock BEFORE calling banking-rail-registry.ts
     const settings = await this.getSettings();
-    const providerName = settings.activePayoutProvider;
+    const providerName = await this.selectPayoutProvider(settings, intent.netPayoutNgn);
     await this.acquireDispatchLock(
       intent.id,
       cleanHash.toLowerCase(),
