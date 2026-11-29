@@ -93,6 +93,7 @@ export interface CngnPayoutIntentRecord {
 }
 
 export interface CreateCngnIntentInput {
+  requestId?: string;
   environment: 'sandbox' | 'live';
   partnerKeyId?: string;
   userId?: string;
@@ -801,6 +802,7 @@ export class CngnTreasuryBridgeService {
     // Real-time Fraud_engine gate BEFORE creating intent
     const evalFn = this.deps.evaluateFraud || ((req) => fraudClient.evaluate(req));
     const fraudRes = await evalFn({
+      requestId: input.requestId,
       userId: input.partnerKeyId || input.userId || 'agent_caller',
       operationType: 'bank_cashout',
       amount: grossNgn,

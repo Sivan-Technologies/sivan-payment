@@ -28,6 +28,20 @@ jobs:
     name: Build dist/ & Deploy to EC2 (Zero On-Box tsc)
     needs: secret-scan
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sivan_ci
+          POSTGRES_PASSWORD: sivan_ci_password
+          POSTGRES_DB: sivan_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
 
@@ -49,9 +63,11 @@ jobs:
           DATABASE_MODE: json
           USER_JWT_SECRET: ci_unit_test_dummy_jwt_secret_value_not_real_0000
           ADMIN_API_KEY: ci_unit_test_dummy_admin_key_value_not_real_0000
+          TEST_POSTGRES_URL: postgresql://sivan_ci:sivan_ci_password@127.0.0.1:5432/sivan_ci_test
         run: |
           npx tsx scripts/test-cngn-treasury-bridge.ts
           npx tsx scripts/test-cngn-concurrency-and-webhooks.ts
+          npx tsx scripts/test-postgres-50-concurrency.ts
 
       - name: Deploy compiled dist/ to AWS EC2
         if: github.repository == 'Sivan-Technologies/sivan-payment-infra'

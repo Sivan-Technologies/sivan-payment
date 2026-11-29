@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 
 export interface FraudEvaluationInput {
+  requestId?: string;
   userId: string;
   operationType: 'withdrawal' | 'p2p_transfer' | 'service_agreement_release' | 'bank_cashout';
   amount: number;
@@ -73,7 +74,10 @@ export class FraudClient {
 
       const response = await fetch(`${FRAUD_ENGINE_URL}/api/v1/fraud/evaluate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(input.requestId ? { 'x-sivan-request-id': input.requestId } : {}),
+        },
         body: JSON.stringify({
           userId: input.userId,
           operationType: input.operationType,
