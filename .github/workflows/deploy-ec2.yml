@@ -43,6 +43,12 @@ jobs:
         run: npm run build
 
       - name: Run cNGN Treasury Bridge Security & 50-Concurrency Tests
+        env:
+          APP_ENV: test
+          NODE_ENV: test
+          DATABASE_MODE: json
+          USER_JWT_SECRET: ci_unit_test_dummy_jwt_secret_value_not_real_0000
+          ADMIN_API_KEY: ci_unit_test_dummy_admin_key_value_not_real_0000
         run: |
           npx tsx scripts/test-cngn-treasury-bridge.ts
           npx tsx scripts/test-cngn-concurrency-and-webhooks.ts
