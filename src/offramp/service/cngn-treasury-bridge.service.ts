@@ -1260,4 +1260,9 @@ export class CngnTreasuryBridgeService {
   }
 }
 
-export const cngnTreasuryBridgeService = new CngnTreasuryBridgeService();
+export const cngnTreasuryBridgeService = new CngnTreasuryBridgeService({
+  getAvailableFloatNgn: async (providerName: string) => {
+    const { getLiveFloatBalanceForRail } = await import('../../admin/admin-float-settings.service.js');
+    return getLiveFloatBalanceForRail(providerName);
+  },
+});
