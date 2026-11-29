@@ -152,3 +152,128 @@ export async function notifyOpsClientError(payload: {
     // Non-blocking
   }
 }
+
+const webhookAlertCooldowns = new Map<string, number>();
+const WEBHOOK_ALERT_COOLDOWN_MS = 60_000;
+
+/**
+ * Real-time Telegram Ops alert when any inbound/outbound webhook fails
+ * signature verification, processing, or downstream delivery.
+ */
+export async function alertWebhookFailure(params: {
+  provider: string;
+  stage: 'signature_verification' | 'processing' | 'delivery';
+  eventType?: string;
+  reference?: string;
+  reason: string;
+  statusCode?: number;
+}): Promise<void> {
+  try {
+    const key = `${params.provider}:${params.stage}:${params.reference || params.eventType || 'generic'}`;
+    const now = Date.now();
+    const lastSent = webhookAlertCooldowns.get(key) ?? 0;
+    if (now - lastSent < WEBHOOK_ALERT_COOLDOWN_MS) return;
+    webhookAlertCooldowns.set(key, now);
+
+    // Keep map bounded
+    if (webhookAlertCooldowns.size > 500) {
+      for (const [k, ts] of webhookAlertCooldowns.entries()) {
+        if (now - ts > WEBHOOK_ALERT_COOLDOWN_MS * 5) webhookAlertCooldowns.delete(k);
+      }
+    }
+
+    const stageLabel =
+      params.stage === 'signature_verification'
+        ? 'SIGNATURE VERIFICATION FAILED'
+        : params.stage === 'delivery'
+          ? 'DOWNSTREAM DELIVERY FAILED'
+          : 'PROCESSING ERROR';
+
+    const text = [
+      `🚨 *SIVAN WEBHOOK FAILURE*`,
+      `*Stage:* \`${stageLabel}\``,
+      `*Provider:* \`${params.provider}\``,
+      params.eventType ? `*Event:* \`${params.eventType}\`` : '',
+      params.reference ? `*Reference:* \`${params.reference}\`` : '',
+      params.statusCode ? `*HTTP Status:* \`${params.statusCode}\`` : '',
+      `*Reason:* \`${String(params.reason || 'Unknown error').slice(0, 300)}\``,
+      `*Timestamp:* \`${new Date().toISOString()}\``,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    await sendTelegramOpsMessage(text);
+  } catch {
+    // Non-blocking: never disrupt webhook response
+  }
+}
+
+let lastDriftAlertAt = 0;
+let lastDriftMagnitudeNgn = 0;
+const DRIFT_ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+
+/**
+ * Real-time Telegram Ops alert when internal NGN ledger reconciliation
+ * drifts by >= ₦1 (float deficit or unbalanced user accounts).
+ */
+export async function alertLedgerReconciliationDrift(params: {
+  provider: string;
+  status: 'reconciled' | 'surplus' | 'deficit' | 'float_unavailable';
+  providerFloatNgn: number | null;
+  ledgerLiabilityNgn: number;
+  surplusOrDeficitNgn: number | null;
+  unbalancedUsersCount: number;
+  sampleUnbalancedUsers?: Array<{ userId: string; discrepancyNgn: number }>;
+}): Promise<boolean> {
+  try {
+    const isDeficitDrift =
+      params.surplusOrDeficitNgn !== null && params.surplusOrDeficitNgn <= -1;
+    const isInternalDrift = params.unbalancedUsersCount > 0;
+    const isFloatUnavailable = params.status === 'float_unavailable';
+
+    if (!isDeficitDrift && !isInternalDrift && !isFloatUnavailable) {
+      lastDriftMagnitudeNgn = 0;
+      return false;
+    }
+
+    const magnitude = Math.max(
+      isDeficitDrift ? Math.abs(params.surplusOrDeficitNgn ?? 0) : 0,
+      ...(params.sampleUnbalancedUsers ?? []).map((u) => Math.abs(u.discrepancyNgn))
+    );
+
+    const now = Date.now();
+    const worsenedByAtLeast1Ngn = magnitude >= lastDriftMagnitudeNgn + 1;
+    if (now - lastDriftAlertAt < DRIFT_ALERT_COOLDOWN_MS && !worsenedByAtLeast1Ngn) {
+      return false;
+    }
+
+    lastDriftAlertAt = now;
+    lastDriftMagnitudeNgn = magnitude;
+
+    const severity = isDeficitDrift || isInternalDrift ? '🔴 CRITICAL' : '🟠 WARNING';
+    const sampleLines = (params.sampleUnbalancedUsers ?? [])
+      .slice(0, 5)
+      .map((u) => `  • \`${u.userId}\`: ₦${u.discrepancyNgn.toLocaleString('en-NG')}`)
+      .join('\n');
+
+    const text = [
+      `${severity} *SIVAN LEDGER RECONCILIATION DRIFT*`,
+      `*Active Rail:* \`${params.provider}\``,
+      `*Status:* \`${params.status}\``,
+      `*Provider Float:* \`${params.providerFloatNgn !== null ? `₦${params.providerFloatNgn.toLocaleString('en-NG')}` : 'UNAVAILABLE'}\``,
+      `*Ledger User Liabilities:* \`₦${params.ledgerLiabilityNgn.toLocaleString('en-NG')}\``,
+      params.surplusOrDeficitNgn !== null
+        ? `*Float Delta (Float - Ledger):* \`₦${params.surplusOrDeficitNgn.toLocaleString('en-NG')}\``
+        : '',
+      `*Unbalanced User Accounts (>= ₦1):* \`${params.unbalancedUsersCount}\``,
+      sampleLines ? `*Sample Unbalanced Accounts:*\n${sampleLines}` : '',
+      `*Timestamp:* \`${new Date().toISOString()}\``,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return await sendTelegramOpsMessage(text);
+  } catch {
+    return false;
+  }
+}
