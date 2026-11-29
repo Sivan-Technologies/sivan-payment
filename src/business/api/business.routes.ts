@@ -449,6 +449,13 @@ export async function businessRoutes(app: FastifyInstance) {
     try {
       const merchant = await authenticatePartner(request);
       const { mode } = partnerRotateKeySchema.parse(request.body);
+      if (mode === 'live' && !merchant.isLiveEnabled) {
+        return reply.status(403).send({
+          success: false,
+          code: 'LIVE_VERIFICATION_PENDING',
+          error: 'Live production credentials require KYC verification and Sivan Admin approval.',
+        });
+      }
       const keys = await b2bMerchantService.rotateApiKey(merchant.id, mode);
 
       return reply.send({
