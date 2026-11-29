@@ -82,7 +82,7 @@ export async function requireDeveloperApiKey(
       const isLive = apiKey.startsWith('sk_live_');
       (request as any).b2bMerchant = merchant;
       (request as any).developerAuth = {
-        keyId: apiKey.slice(0, 16),
+        keyId: merchant.id || apiKey.slice(0, 16),
         isLive,
         developerName: merchant.name,
       } satisfies DeveloperAuthContext;
