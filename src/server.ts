@@ -25,6 +25,8 @@ import { reconcileUnsettledUtilityPurchases } from './ngn/service/sivanUtilitySe
 import { archiveExpiredAuditLogs } from './audit/audit.service.js';
 import { evaluateProviderFloats } from './monitoring/provider-float/provider-float-monitor.service.js';
 import { runUniversalDailyReconciliation } from './reconciliation/universal-reconciliation.service.js';
+import { getAdminNgnLedgerDashboard } from './admin/admin-ngn-ledger.service.js';
+import { alertLedgerReconciliationDrift } from './monitoring/telegram-ops-alert.js';
 
 initMonitoring();
 
@@ -394,6 +396,26 @@ registerBackgroundWorker({
           { autoResolvedCount: outcome.autoResolvedCount, scannedCount: outcome.scannedCount },
           'universal reconciliation worker auto-resolved pending settlements'
         );
+      }
+
+      // Read-only NGN ledger vs provider float drift check (>= ₦1 triggers real-time Telegram Ops alert)
+      const ngnDash = await getAdminNgnLedgerDashboard({ filter: 'all' }).catch(() => null);
+      if (ngnDash?.summary?.reconciliation) {
+        const rec = ngnDash.summary.reconciliation;
+        const unbalanced = (ngnDash.users ?? [])
+          .filter((u) => !u.ledgerProof.balanced && Math.abs(u.ledgerProof.discrepancyNgn) >= 1)
+          .slice(0, 5)
+          .map((u) => ({ userId: u.userId, discrepancyNgn: u.ledgerProof.discrepancyNgn }));
+
+        await alertLedgerReconciliationDrift({
+          provider: rec.activeProvider,
+          status: rec.status,
+          providerFloatNgn: rec.providerFloatAvailableNgn,
+          ledgerLiabilityNgn: rec.ledgerLiabilityNgn,
+          surplusOrDeficitNgn: rec.surplusOrDeficitNgn,
+          unbalancedUsersCount: ngnDash.summary.unbalancedUsersCount,
+          sampleUnbalancedUsers: unbalanced,
+        });
       }
     } catch (error) {
       app.log.error({ err: error }, 'universal reconciliation worker failed');

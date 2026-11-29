@@ -4,18 +4,29 @@ import { processPaystackWebhook, PaystackWebhookError } from './paystackWebhookH
 import { processMoneyGramWebhook, MoneyGramWebhookError } from './moneygramWebhookHandler.js';
 import { getBankingRailAdapter } from '../banking-rail/banking-rail-registry.js';
 import { sivanCheckoutService } from '../ngn/service/sivan-checkout.service.js';
+import { alertWebhookFailure } from '../monitoring/telegram-ops-alert.js';
 
 export async function webhooksRoutes(app: FastifyInstance) {
   app.post('/api/webhooks/bridge', async (request, reply) => {
     const rawBody = (request as any).rawBody as Buffer | undefined;
     const signature = request.headers['x-webhook-signature'];
     const signatureHeader = Array.isArray(signature) ? signature[0] : signature;
-    const result = await processBridgeWebhook(
-      (request.body ?? {}) as any,
-      rawBody ?? Buffer.from(JSON.stringify(request.body ?? {})),
-      signatureHeader
-    );
-    return reply.code(200).send({ data: result });
+    try {
+      const result = await processBridgeWebhook(
+        (request.body ?? {}) as any,
+        rawBody ?? Buffer.from(JSON.stringify(request.body ?? {})),
+        signatureHeader
+      );
+      return reply.code(200).send({ data: result });
+    } catch (error: any) {
+      void alertWebhookFailure({
+        provider: 'bridge',
+        stage: error?.statusCode === 401 || error?.statusCode === 400 ? 'signature_verification' : 'processing',
+        reason: error?.message || 'Bridge webhook error',
+        statusCode: error?.statusCode,
+      });
+      throw error;
+    }
   });
 
   const handlePaystackWebhook = async (request: any, reply: any) => {
@@ -30,8 +41,18 @@ export async function webhooksRoutes(app: FastifyInstance) {
         signatureHeader
       );
       return reply.code(200).send({ data: result });
-    } catch (error) {
+    } catch (error: any) {
+      const bodyEvent = String(request.body?.event || 'unknown');
+      const bodyRef = String(request.body?.data?.reference || '');
       if (error instanceof PaystackWebhookError) {
+        void alertWebhookFailure({
+          provider: 'paystack',
+          stage: error.statusCode === 401 || error.statusCode === 400 ? 'signature_verification' : 'processing',
+          eventType: bodyEvent,
+          reference: bodyRef || undefined,
+          reason: error.message,
+          statusCode: error.statusCode,
+        });
         return reply.code(error.statusCode).send({
           error: {
             name: error.name,
@@ -39,6 +60,14 @@ export async function webhooksRoutes(app: FastifyInstance) {
           },
         });
       }
+      void alertWebhookFailure({
+        provider: 'paystack',
+        stage: 'processing',
+        eventType: bodyEvent,
+        reference: bodyRef || undefined,
+        reason: error?.message || 'Unexpected Paystack webhook error',
+        statusCode: 500,
+      });
       throw error;
     }
   };
@@ -55,8 +84,14 @@ export async function webhooksRoutes(app: FastifyInstance) {
       );
       // MoneyGram specification requires HTTP 200 with an EMPTY body.
       return reply.code(200).type('text/plain').send('');
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof MoneyGramWebhookError) {
+        void alertWebhookFailure({
+          provider: 'moneygram',
+          stage: error.statusCode === 401 || error.statusCode === 400 ? 'signature_verification' : 'processing',
+          reason: error.message,
+          statusCode: error.statusCode,
+        });
         return reply.code(error.statusCode).send({
           error: {
             name: error.name,
@@ -64,6 +99,12 @@ export async function webhooksRoutes(app: FastifyInstance) {
           },
         });
       }
+      void alertWebhookFailure({
+        provider: 'moneygram',
+        stage: 'processing',
+        reason: error?.message || 'Unexpected MoneyGram webhook error',
+        statusCode: 500,
+      });
       throw error;
     }
   };
@@ -123,6 +164,14 @@ export async function webhooksRoutes(app: FastifyInstance) {
           (candidateRef.startsWith('sivan_dep_') || candidateRef.startsWith('sivan_agr_'));
 
         if (!isSivanCheckout) {
+          void alertWebhookFailure({
+            provider: 'nomba',
+            stage: 'signature_verification',
+            eventType,
+            reference: 'reference' in event ? event.reference : undefined,
+            reason: `Signature verification failed (header: ${sigHeader})`,
+            statusCode: 401,
+          });
           return reply.code(401).send({ error: 'invalid_signature' });
         }
 
@@ -171,6 +220,12 @@ export async function webhooksRoutes(app: FastifyInstance) {
       return reply.code(200).send({ status: 'received', eventType: event.type });
     } catch (err: any) {
       console.error('[nomba-webhook] Webhook processing error:', err.message);
+      void alertWebhookFailure({
+        provider: 'nomba',
+        stage: 'processing',
+        reason: err?.message || 'Nomba webhook processing error',
+        statusCode: 500,
+      });
       return reply.code(200).send({ status: 'error_handled', message: err.message });
     }
   };
@@ -195,6 +250,12 @@ export async function webhooksRoutes(app: FastifyInstance) {
 
       if (!isValid && process.env.APP_ENV === 'production') {
         console.warn('[9psb-webhook] Signature verification failed in production');
+        void alertWebhookFailure({
+          provider: '9psb',
+          stage: 'signature_verification',
+          reason: '9PSB webhook signature verification failed in production',
+          statusCode: 401,
+        });
         return reply.code(401).send({ error: 'invalid_signature' });
       }
 
@@ -232,6 +293,12 @@ export async function webhooksRoutes(app: FastifyInstance) {
       return reply.code(200).send({ status: 'received', eventType: event.type });
     } catch (err: any) {
       console.error('[9psb-webhook] Webhook processing error:', err.message);
+      void alertWebhookFailure({
+        provider: '9psb',
+        stage: 'processing',
+        reason: err?.message || '9PSB webhook processing error',
+        statusCode: 500,
+      });
       return reply.code(200).send({ status: 'error_handled', message: err.message });
     }
   };
@@ -252,6 +319,12 @@ export async function webhooksRoutes(app: FastifyInstance) {
     const adapter = getBankingRailAdapter('aggregator');
     if (!adapter.verifyWebhookSignature(raw, headers)) {
       console.warn('[aggregator-webhook] Rejecting webhook: invalid signature across all rails');
+      void alertWebhookFailure({
+        provider: 'aggregator',
+        stage: 'signature_verification',
+        reason: 'Invalid webhook signature across all configured rails',
+        statusCode: 400,
+      });
       return reply.code(400).send({ status: 'error', message: 'Invalid webhook signature' });
     }
 
