@@ -364,11 +364,26 @@ export class EventDropsService {
   }
 
   /**
-   * Finds all verified users who registered inside the Event Time Window (zero changes to WhatsApp onboarding).
+   * Finds all completed WhatsApp users who registered inside the Event Time Window
+   * (zero changes to WhatsApp onboarding).
+   * Mandatory requirements:
+   *   1. Registered within [windowStartAt, windowEndAt]
+   *   2. Active WhatsApp number (signed up via WhatsApp)
+   *   3. Completed @SivanTag (finished onboarding)
+   *   4. Unique normalized phone number (1 entry per person)
    */
   public async getEligibleUsersInWindow(windowStartAt: string, windowEndAt: string): Promise<EligibleEventUser[]> {
     if (this.deps.listEligibleUsers) {
-      return this.deps.listEligibleUsers(windowStartAt, windowEndAt);
+      const injected = await this.deps.listEligibleUsers(windowStartAt, windowEndAt);
+      const seenPhones = new Set<string>();
+      return injected.filter((u) => {
+        const phoneKey = String(u.whatsappNumber || '').replace(/\D/g, '');
+        const tag = String(u.sivanTag || '').replace(/^@+/, '').trim();
+        if (phoneKey.length < 7 || !tag) return false;
+        if (seenPhones.has(phoneKey)) return false;
+        seenPhones.add(phoneKey);
+        return true;
+      });
     }
 
     const startMs = Date.parse(windowStartAt);
@@ -389,20 +404,25 @@ export class EventDropsService {
       const createdMs = Date.parse(user.createdAt || '');
       if (!Number.isFinite(createdMs) || createdMs < startMs || createdMs > endMs) continue;
 
-      const phone = (user.whatsappNumber || waByUser.get(user.id) || '').trim() || null;
-      const phoneKey = phone ? phone.replace(/\D/g, '') : '';
-      if (phoneKey && seenPhones.has(phoneKey)) continue;
-      if (phoneKey) seenPhones.add(phoneKey);
+      // Mandatory Requirement 1: Signed up via WhatsApp (valid WhatsApp number)
+      const phone = (user.whatsappNumber || waByUser.get(user.id) || '').trim();
+      const phoneKey = phone.replace(/\D/g, '');
+      if (phoneKey.length < 7) continue;
 
-      const fullName =
-        (user.fullName || '').trim() ||
-        user.username ||
-        'Sivan User';
+      // Mandatory Requirement 2: Completed @SivanTag during onboarding
+      const rawTag = String(user.username || '').replace(/^@+/, '').trim();
+      if (!rawTag) continue;
+
+      // Mandatory Requirement 3: One entry per unique phone number
+      if (seenPhones.has(phoneKey)) continue;
+      seenPhones.add(phoneKey);
+
+      const fullName = (user.fullName || '').trim() || rawTag;
 
       eligible.push({
         userId: user.id,
         fullName,
-        sivanTag: user.username ? (user.username.startsWith('@') ? user.username : `@${user.username}`) : null,
+        sivanTag: `@${rawTag}`,
         whatsappNumber: phone,
         createdAt: user.createdAt,
       });
