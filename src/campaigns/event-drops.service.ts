@@ -4,7 +4,7 @@ import { db } from '../database/json-database.js';
 import { env } from '../config/env.js';
 import { createBalanceLedgerEntry } from '../balances/balance.service.js';
 
-export type EventDropStatus = 'DRAFT' | 'ACTIVE' | 'DRAWN' | 'CLOSED';
+export type EventDropStatus = 'DRAFT' | 'ACTIVE' | 'PENDING_APPROVAL' | 'DRAWN' | 'CLOSED';
 
 export interface EventDropCampaign {
   id: string;
@@ -33,7 +33,7 @@ export interface EventDropWinner {
   awardedNgn: number;
   withdrawalFeeNgn: number;
   claimedNuban: string | null;
-  withdrawalStatus: 'CREDITED' | 'WITHDRAWN';
+  withdrawalStatus: 'PENDING_APPROVAL' | 'EXCLUDED' | 'CREDITED' | 'WITHDRAWN';
   transferId: string | null;
   awardedAt: string;
   withdrawnAt: string | null;
@@ -261,7 +261,10 @@ export class EventDropsService {
     const existing = await this.getCampaign(id);
     if (!existing) throw new EventDropError(404, 'CAMPAIGN_NOT_FOUND', 'Event campaign not found.');
 
-    if (existing.status === 'DRAWN' && (patch.totalBudgetNgn !== undefined || patch.rewardPerWinnerNgn !== undefined)) {
+    if (
+      (existing.status === 'PENDING_APPROVAL' || existing.status === 'DRAWN') &&
+      (patch.totalBudgetNgn !== undefined || patch.rewardPerWinnerNgn !== undefined)
+    ) {
       throw new EventDropError(409, 'ALREADY_DRAWN', 'Cannot modify budget or reward after winners have been drawn.');
     }
 
@@ -409,13 +412,15 @@ export class EventDropsService {
   }
 
   /**
-   * Atomically locks the campaign (single-draw guarantee), selects up to maxWinners
-   * unique verified users using cryptographic randomness, credits each winner's NGN
-   * balance via createBalanceLedgerEntry, and dispatches WhatsApp win notifications.
+   * Step 1 (Draw Shortlist for Admin Review):
+   * Atomically locks the campaign (ACTIVE -> PENDING_APPROVAL), selects up to maxWinners
+   * unique verified users from the Event Time Window using cryptographic randomness,
+   * and saves them as PENDING_APPROVAL. Zero NGN is credited and zero WhatsApp win alerts
+   * are sent until the Admin explicitly approves the final list via approveAndDisburse().
    */
   public async drawWinners(
     campaignId: string,
-    actorId = 'admin'
+    _actorId = 'admin'
   ): Promise<{ campaign: EventDropCampaign; winners: EventDropWinner[]; eligibleCount: number }> {
     await this.ensureSchema();
     const campaign = await this.getCampaign(campaignId);
@@ -430,34 +435,34 @@ export class EventDropsService {
     }
 
     const selected = cryptoShuffle(eligible).slice(0, campaign.maxWinners);
-    const totalDisbursed = Math.round(selected.length * campaign.rewardPerWinnerNgn * 100) / 100;
-    if (totalDisbursed > campaign.totalBudgetNgn + 0.001) {
+    const plannedDisbursement = Math.round(selected.length * campaign.rewardPerWinnerNgn * 100) / 100;
+    if (plannedDisbursement > campaign.totalBudgetNgn + 0.001) {
       throw new EventDropError(400, 'BUDGET_EXCEEDED', 'Calculated disbursement exceeds campaign budget.');
     }
 
     const nowIso = new Date().toISOString();
     const pool = this.getPool();
 
-    // Atomic single-draw lock: ONLY ONE caller can ever transition ACTIVE (drawn_count = 0) -> DRAWN
+    // Atomic single-draw lock: ONLY ONE caller can ever transition ACTIVE (drawn_count = 0) -> PENDING_APPROVAL
     if (!pool) {
       const current = this.memoryCampaigns.get(campaignId);
       if (!current || current.status !== 'ACTIVE' || current.drawnCount > 0) {
         throw new EventDropError(409, 'ALREADY_DRAWN', 'Winners have already been drawn for this campaign.');
       }
-      current.status = 'DRAWN';
+      current.status = 'PENDING_APPROVAL';
       current.drawnCount = selected.length;
-      current.disbursedNgn = totalDisbursed;
+      current.disbursedNgn = 0;
       current.drawnAt = nowIso;
     } else {
       const lockRes = await pool.query(
         `UPDATE event_drop_campaigns
-         SET status = 'DRAWN',
+         SET status = 'PENDING_APPROVAL',
              drawn_count = $2,
-             disbursed_ngn = $3,
+             disbursed_ngn = 0,
              drawn_at = NOW()
          WHERE id = $1 AND status = 'ACTIVE' AND drawn_count = 0
          RETURNING *`,
-        [campaignId, selected.length, totalDisbursed]
+        [campaignId, selected.length]
       );
       if (lockRes.rowCount !== 1) {
         throw new EventDropError(409, 'ALREADY_DRAWN', 'Winners have already been drawn for this campaign.');
@@ -476,7 +481,7 @@ export class EventDropsService {
         awardedNgn: campaign.rewardPerWinnerNgn,
         withdrawalFeeNgn: campaign.withdrawalFeeNgn,
         claimedNuban: null,
-        withdrawalStatus: 'CREDITED',
+        withdrawalStatus: 'PENDING_APPROVAL',
         transferId: null,
         awardedAt: nowIso,
         withdrawnAt: null,
@@ -489,7 +494,7 @@ export class EventDropsService {
           `INSERT INTO event_drop_winners (
              id, campaign_id, user_id, whatsapp_number, sivan_tag, full_name,
              awarded_ngn, withdrawal_fee_ngn, withdrawal_status, awarded_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'CREDITED',NOW())
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING_APPROVAL',NOW())
            ON CONFLICT (campaign_id, user_id) DO NOTHING`,
           [
             winner.id,
@@ -504,10 +509,229 @@ export class EventDropsService {
         );
       }
 
+      winners.push(winner);
+    }
+
+    const updatedCampaign = (await this.getCampaign(campaignId)) || {
+      ...campaign,
+      status: 'PENDING_APPROVAL' as const,
+      drawnCount: selected.length,
+      disbursedNgn: 0,
+      drawnAt: nowIso,
+    };
+
+    return { campaign: updatedCampaign, winners, eligibleCount: eligible.length };
+  }
+
+  /**
+   * Step 1b (Replace No-Show / Out-of-Event Attendee Before Approval):
+   * Marks the selected PENDING_APPROVAL winner as EXCLUDED (so they can never be picked again
+   * in this campaign) and draws 1 fresh replacement from the remaining Event Time Window pool.
+   */
+  public async replaceWinner(
+    campaignId: string,
+    winnerId: string,
+    _actorId = 'admin'
+  ): Promise<{
+    campaign: EventDropCampaign;
+    excludedWinner: EventDropWinner;
+    replacementWinner: EventDropWinner | null;
+    winners: EventDropWinner[];
+    remainingPoolCount: number;
+  }> {
+    await this.ensureSchema();
+    const campaign = await this.getCampaign(campaignId);
+    if (!campaign) throw new EventDropError(404, 'CAMPAIGN_NOT_FOUND', 'Event campaign not found.');
+    if (campaign.status !== 'PENDING_APPROVAL') {
+      throw new EventDropError(
+        409,
+        'CAMPAIGN_NOT_PENDING_APPROVAL',
+        `Cannot replace winners when campaign status is ${campaign.status}. Replacements are only allowed during PENDING_APPROVAL.`
+      );
+    }
+
+    const existingWinners = await this.listWinners(campaignId);
+    const target = existingWinners.find((w) => w.id === winnerId);
+    if (!target) {
+      throw new EventDropError(404, 'WINNER_NOT_FOUND', 'Selected winner slot not found in this campaign.');
+    }
+    if (target.withdrawalStatus !== 'PENDING_APPROVAL') {
+      throw new EventDropError(
+        409,
+        'WINNER_NOT_REPLACEABLE',
+        `Winner slot status is ${target.withdrawalStatus} and cannot be replaced.`
+      );
+    }
+
+    const pool = this.getPool();
+    if (!pool) {
+      const mem = this.memoryWinners.get(winnerId);
+      if (mem) mem.withdrawalStatus = 'EXCLUDED';
+    } else {
+      await pool.query(
+        `UPDATE event_drop_winners
+         SET withdrawal_status = 'EXCLUDED'
+         WHERE id = $1 AND campaign_id = $2 AND withdrawal_status = 'PENDING_APPROVAL'`,
+        [winnerId, campaignId]
+      );
+    }
+
+    const excludedWinner: EventDropWinner = { ...target, withdrawalStatus: 'EXCLUDED' };
+    const alreadySeenUserIds = new Set(existingWinners.map((w) => w.userId));
+    const eligible = await this.getEligibleUsersInWindow(campaign.windowStartAt, campaign.windowEndAt);
+    const remaining = eligible.filter((u) => !alreadySeenUserIds.has(u.userId));
+
+    let replacementWinner: EventDropWinner | null = null;
+    if (remaining.length > 0) {
+      const picked = cryptoShuffle(remaining)[0];
+      const nowIso = new Date().toISOString();
+      replacementWinner = {
+        id: `evw_${crypto.randomUUID()}`,
+        campaignId: campaign.id,
+        userId: picked.userId,
+        whatsappNumber: picked.whatsappNumber,
+        sivanTag: picked.sivanTag,
+        fullName: picked.fullName,
+        awardedNgn: campaign.rewardPerWinnerNgn,
+        withdrawalFeeNgn: campaign.withdrawalFeeNgn,
+        claimedNuban: null,
+        withdrawalStatus: 'PENDING_APPROVAL',
+        transferId: null,
+        awardedAt: nowIso,
+        withdrawnAt: null,
+      };
+
+      if (!pool) {
+        this.memoryWinners.set(replacementWinner.id, replacementWinner);
+      } else {
+        await pool.query(
+          `INSERT INTO event_drop_winners (
+             id, campaign_id, user_id, whatsapp_number, sivan_tag, full_name,
+             awarded_ngn, withdrawal_fee_ngn, withdrawal_status, awarded_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING_APPROVAL',NOW())
+           ON CONFLICT (campaign_id, user_id) DO NOTHING`,
+          [
+            replacementWinner.id,
+            replacementWinner.campaignId,
+            replacementWinner.userId,
+            replacementWinner.whatsappNumber,
+            replacementWinner.sivanTag,
+            replacementWinner.fullName,
+            replacementWinner.awardedNgn,
+            replacementWinner.withdrawalFeeNgn,
+          ]
+        );
+      }
+    }
+
+    const updatedWinners = await this.listWinners(campaignId);
+    const activePendingCount = updatedWinners.filter((w) => w.withdrawalStatus === 'PENDING_APPROVAL').length;
+
+    if (!pool) {
+      const memCamp = this.memoryCampaigns.get(campaignId);
+      if (memCamp) memCamp.drawnCount = activePendingCount;
+    } else {
+      await pool.query(
+        `UPDATE event_drop_campaigns SET drawn_count = $2 WHERE id = $1`,
+        [campaignId, activePendingCount]
+      );
+    }
+
+    const updatedCampaign = (await this.getCampaign(campaignId)) || {
+      ...campaign,
+      drawnCount: activePendingCount,
+    };
+
+    return {
+      campaign: updatedCampaign,
+      excludedWinner,
+      replacementWinner,
+      winners: updatedWinners,
+      remainingPoolCount: Math.max(0, remaining.length - (replacementWinner ? 1 : 0)),
+    };
+  }
+
+  /**
+   * Step 2 (Admin Approval & Atomic Disbursement):
+   * Atomically transitions PENDING_APPROVAL -> DRAWN (single-disbursement lock),
+   * credits each approved PENDING_APPROVAL winner via createBalanceLedgerEntry,
+   * and dispatches WhatsApp win notifications with Withdraw Now copy.
+   */
+  public async approveAndDisburse(
+    campaignId: string,
+    actorId = 'admin'
+  ): Promise<{ campaign: EventDropCampaign; winners: EventDropWinner[] }> {
+    await this.ensureSchema();
+    const campaign = await this.getCampaign(campaignId);
+    if (!campaign) throw new EventDropError(404, 'CAMPAIGN_NOT_FOUND', 'Event campaign not found.');
+    if (campaign.status !== 'PENDING_APPROVAL') {
+      throw new EventDropError(
+        409,
+        'CAMPAIGN_NOT_PENDING_APPROVAL',
+        `Campaign status is ${campaign.status}. Draw winners first before approving disbursement.`
+      );
+    }
+
+    const allWinners = await this.listWinners(campaignId);
+    const approvedWinners = allWinners.filter((w) => w.withdrawalStatus === 'PENDING_APPROVAL');
+    if (approvedWinners.length === 0) {
+      throw new EventDropError(400, 'NO_APPROVED_WINNERS', 'No pending winners left to approve.');
+    }
+
+    const totalDisbursed = Math.round(approvedWinners.length * campaign.rewardPerWinnerNgn * 100) / 100;
+    if (totalDisbursed > campaign.totalBudgetNgn + 0.001) {
+      throw new EventDropError(400, 'BUDGET_EXCEEDED', 'Approved disbursement exceeds campaign budget.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const pool = this.getPool();
+
+    // Atomic single-approval lock: ONLY ONE caller can ever transition PENDING_APPROVAL -> DRAWN
+    if (!pool) {
+      const current = this.memoryCampaigns.get(campaignId);
+      if (!current || current.status !== 'PENDING_APPROVAL') {
+        throw new EventDropError(409, 'ALREADY_APPROVED', 'Winners have already been approved and disbursed.');
+      }
+      current.status = 'DRAWN';
+      current.drawnCount = approvedWinners.length;
+      current.disbursedNgn = totalDisbursed;
+      current.drawnAt = nowIso;
+    } else {
+      const lockRes = await pool.query(
+        `UPDATE event_drop_campaigns
+         SET status = 'DRAWN',
+             drawn_count = $2,
+             disbursed_ngn = $3,
+             drawn_at = NOW()
+         WHERE id = $1 AND status = 'PENDING_APPROVAL'
+         RETURNING *`,
+        [campaignId, approvedWinners.length, totalDisbursed]
+      );
+      if (lockRes.rowCount !== 1) {
+        throw new EventDropError(409, 'ALREADY_APPROVED', 'Winners have already been approved and disbursed.');
+      }
+    }
+
+    for (const winner of approvedWinners) {
+      if (!pool) {
+        const mem = this.memoryWinners.get(winner.id);
+        if (mem) {
+          mem.withdrawalStatus = 'CREDITED';
+          mem.awardedAt = nowIso;
+        }
+      } else {
+        await pool.query(
+          `UPDATE event_drop_winners
+           SET withdrawal_status = 'CREDITED', awarded_at = NOW()
+           WHERE id = $1 AND campaign_id = $2`,
+          [winner.id, campaignId]
+        );
+      }
+
       // Authoritative NGN ledger credit (backed by active settlement rail float)
       if (this.deps.creditWinnerNgn) {
         await this.deps.creditWinnerNgn({
-          userId: user.userId,
+          userId: winner.userId,
           amountNgn: campaign.rewardPerWinnerNgn,
           campaignId: campaign.id,
           campaignTitle: campaign.title,
@@ -515,14 +739,14 @@ export class EventDropsService {
       } else {
         await createBalanceLedgerEntry(
           {
-            userId: user.userId,
+            userId: winner.userId,
             asset: 'ngn',
             amount: campaign.rewardPerWinnerNgn.toFixed(2),
             kind: 'credit_available',
             status: 'available',
             sourceType: 'event_drop_reward',
             sourceId: campaign.id,
-            transferId: `event_drop_${campaign.id}_${user.userId}`,
+            transferId: `event_drop_${campaign.id}_${winner.userId}`,
             description: `Sivan Ai Event Reward (${campaign.title})`,
           },
           { actorType: 'admin', actorId }
@@ -530,28 +754,27 @@ export class EventDropsService {
       }
 
       // Non-blocking WhatsApp Win Alert (strict Withdraw Now copy, no em-dashes)
-      if (user.whatsappNumber) {
+      if (winner.whatsappNumber) {
         void this.sendWinnerWhatsAppAlert({
-          whatsappNumber: user.whatsappNumber,
-          fullName: user.fullName,
+          whatsappNumber: winner.whatsappNumber,
+          fullName: winner.fullName,
           amountNgn: campaign.rewardPerWinnerNgn,
           withdrawalFeeNgn: campaign.withdrawalFeeNgn,
           campaignTitle: campaign.title,
         });
       }
-
-      winners.push(winner);
     }
 
     const updatedCampaign = (await this.getCampaign(campaignId)) || {
       ...campaign,
       status: 'DRAWN' as const,
-      drawnCount: selected.length,
+      drawnCount: approvedWinners.length,
       disbursedNgn: totalDisbursed,
       drawnAt: nowIso,
     };
+    const finalWinners = await this.listWinners(campaignId);
 
-    return { campaign: updatedCampaign, winners, eligibleCount: eligible.length };
+    return { campaign: updatedCampaign, winners: finalWinners };
   }
 
   /**

@@ -114,4 +114,31 @@ export async function eventDropsRoutes(app: FastifyInstance) {
       return handleEventDropError(reply, err);
     }
   });
+
+  app.post<{ Params: { id: string; winnerId: string } }>(
+    '/api/admin/event-drops/:id/winners/:winnerId/replace',
+    async (request, reply) => {
+      try {
+        const actor = String(request.headers['x-sivan-admin-email'] || 'admin');
+        const result = await eventDropsService.replaceWinner(
+          request.params.id,
+          request.params.winnerId,
+          actor
+        );
+        return reply.send({ status: 'ok', ...result });
+      } catch (err) {
+        return handleEventDropError(reply, err);
+      }
+    }
+  );
+
+  app.post<{ Params: { id: string } }>('/api/admin/event-drops/:id/approve', async (request, reply) => {
+    try {
+      const actor = String(request.headers['x-sivan-admin-email'] || 'admin');
+      const result = await eventDropsService.approveAndDisburse(request.params.id, actor);
+      return reply.send({ status: 'ok', ...result });
+    } catch (err) {
+      return handleEventDropError(reply, err);
+    }
+  });
 }
