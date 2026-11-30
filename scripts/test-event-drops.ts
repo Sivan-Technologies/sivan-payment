@@ -5,13 +5,31 @@ async function run() {
   const credited: Array<{ userId: string; amountNgn: number }> = [];
   const notified: string[] = [];
 
-  const mockEligible = Array.from({ length: 20 }, (_, i) => ({
-    userId: `usr_event_${i + 1}`,
-    fullName: `Attendee ${i + 1}`,
-    sivanTag: `@attendee${i + 1}`,
-    whatsappNumber: `+23480100000${String(i + 10)}`,
-    createdAt: '2026-12-06T14:30:00.000Z',
-  }));
+  const mockEligible = [
+    ...Array.from({ length: 20 }, (_, i) => ({
+      userId: `usr_event_${i + 1}`,
+      fullName: `Attendee ${i + 1}`,
+      sivanTag: `@attendee${i + 1}`,
+      whatsappNumber: `+23480100000${String(i + 10)}`,
+      createdAt: '2026-12-06T14:30:00.000Z',
+    })),
+    // Must be excluded: missing @SivanTag (incomplete onboarding)
+    {
+      userId: 'usr_no_tag',
+      fullName: 'Incomplete User',
+      sivanTag: null,
+      whatsappNumber: '+2348099999901',
+      createdAt: '2026-12-06T14:35:00.000Z',
+    },
+    // Must be excluded: missing WhatsApp number (not a WhatsApp signup)
+    {
+      userId: 'usr_no_wa',
+      fullName: 'Web Only User',
+      sivanTag: '@webonly',
+      whatsappNumber: null,
+      createdAt: '2026-12-06T14:36:00.000Z',
+    },
+  ];
 
   const svc = new EventDropsService({
     useMemoryStore: true,
@@ -37,6 +55,11 @@ async function run() {
   });
   assert.equal(campaign.maxWinners, 5);
   assert.equal(campaign.withdrawalFeeNgn, 0);
+
+  // Verify mandatory WhatsApp + @SivanTag filter excludes incomplete users
+  const filteredPool = await svc.getEligibleUsersInWindow(campaign.windowStartAt, campaign.windowEndAt);
+  assert.equal(filteredPool.length, 20, 'Users without @SivanTag or WhatsApp must be excluded');
+  assert.ok(!filteredPool.some((u) => u.userId === 'usr_no_tag' || u.userId === 'usr_no_wa'));
 
   // 2. Fire 10 simultaneous Draw Winners clicks -> ONLY 1 may succeed, exactly 5 unique winners
   const attempts = await Promise.allSettled(
