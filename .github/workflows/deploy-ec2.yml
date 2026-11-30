@@ -68,6 +68,7 @@ jobs:
           npx tsx scripts/test-cngn-treasury-bridge.ts
           npx tsx scripts/test-cngn-concurrency-and-webhooks.ts
           npx tsx scripts/test-postgres-50-concurrency.ts
+          npx tsx scripts/test-event-drops.ts
 
       - name: Deploy compiled dist/ to AWS EC2
         if: github.repository == 'Sivan-Technologies/sivan-payment-infra'
