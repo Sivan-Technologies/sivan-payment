@@ -42,6 +42,7 @@ import { passkeyRoutes } from '../identity/passkey.routes.js';
 import { fraudSecurityRoutes } from '../security/fraud.routes.js';
 import { celoCashoutRoutes } from '../offramp/api/celo-cashout.routes.js';
 import { cngnTreasuryBridgeRoutes } from '../offramp/api/cngn-treasury-bridge.routes.js';
+import { eventDropsRoutes } from '../campaigns/event-drops.routes.js';
 import { textileBuyRoutes } from '../offramp/api/textile-buy.routes.js';
 import { moneygramRoutes } from '../moneygram/routes/moneygram.routes.js';
 import { telemetryRoutes } from '../telemetry/telemetry.routes.js';
@@ -140,6 +141,7 @@ export async function registerRoutes(app: FastifyInstance) {
   await fraudSecurityRoutes(app);
   await celoCashoutRoutes(app);
   await cngnTreasuryBridgeRoutes(app);
+  await eventDropsRoutes(app);
   await textileBuyRoutes(app);
   await telemetryRoutes(app);
   await communityRoutes(app);

@@ -13,6 +13,7 @@ import { NombaBankingRailAdapter } from '../../banking-rail/adapters/nomba.adapt
 import { resolveBankId, resolveNgnBankAccount } from './ngn-banks.service.js';
 import { resolvePaymentUserId, getUserNgnBalance } from './sivanUtilityService.js';
 import { calculateNgnOutboundTransferFee } from './ngn-transfer-fee.service.js';
+import { eventDropsService, EventDropError } from '../../campaigns/event-drops.service.js';
 import type { NgnTransferRecord, NgnQuoteRecord } from '../types/ngn.types.js';
 import type { TransferRecord } from '../../banking-rail/banking-rail.adapter.js';
 
@@ -285,8 +286,21 @@ export async function executePaystackNgnBankTransfer(
     }
   }
 
-  // 2. Balance & Transfer Fee Calculation
+  // 2. Balance & Transfer Fee Calculation (with Event Drop withdrawal fee override & anti-Sybil NUBAN guard)
   const feeCalc = await calculateNgnOutboundTransferFee(input.amount);
+  let eventWinnerOverride: { winnerId: string; campaignId: string; withdrawalFeeNgn: number } | null = null;
+  try {
+    eventWinnerOverride = await eventDropsService.resolveWinnerWithdrawalOverride(canonicalUserId, input.accountNumber);
+  } catch (err: any) {
+    if (err instanceof EventDropError) {
+      throw badRequest(err.message);
+    }
+  }
+  if (eventWinnerOverride) {
+    feeCalc.networkFee = eventWinnerOverride.withdrawalFeeNgn;
+    feeCalc.totalFee = eventWinnerOverride.withdrawalFeeNgn + feeCalc.stampDuty;
+    feeCalc.totalDebit = input.amount + feeCalc.totalFee;
+  }
   const totalRequired = input.amount + feeCalc.totalFee;
 
   const unified = await getUnifiedBalance(canonicalUserId, true);
@@ -333,6 +347,12 @@ export async function executePaystackNgnBankTransfer(
     },
     { actorType: 'user', actorId: canonicalUserId }
   );
+
+  if (eventWinnerOverride) {
+    void eventDropsService
+      .markWinnerWithdrawn(eventWinnerOverride.winnerId, input.accountNumber, transferId)
+      .catch((err) => console.warn('[event-drops] markWinnerWithdrawn notice:', err?.message || err));
+  }
 
   // 5. Initial Quote & Transfer Records in Database
   const quoteId = `ngnq_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
