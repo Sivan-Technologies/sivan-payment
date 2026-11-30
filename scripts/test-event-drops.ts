@@ -53,15 +53,57 @@ async function run() {
   }
 
   const drawRes = (fulfilled[0] as PromiseFulfilledResult<any>).value;
+  assert.equal(drawRes.campaign.status, 'PENDING_APPROVAL');
   assert.equal(drawRes.winners.length, 5);
-  assert.equal(drawRes.campaign.disbursedNgn, 10000);
+  assert.equal(drawRes.campaign.disbursedNgn, 0, 'No funds may be disbursed before Admin approval');
+  assert.equal(credited.length, 0, 'No ledger credits may be written before Admin approval');
+  assert.equal(notified.length, 0, 'No WhatsApp win alerts may be sent before Admin approval');
+
+  // Pending winners must NOT get withdrawal override before approval
+  const preApprovalOverride = await svc.resolveWinnerWithdrawalOverride(drawRes.winners[0].userId, '8102524846');
+  assert.equal(preApprovalOverride, null);
+
+  // 3. Replace a no-show / out-of-event attendee (slot #1) before approval
+  const absentWinner = drawRes.winners[0];
+  const replaceRes = await svc.replaceWinner(campaign.id, absentWinner.id, 'founder');
+  assert.equal(replaceRes.excludedWinner.withdrawalStatus, 'EXCLUDED');
+  assert.ok(replaceRes.replacementWinner, 'Must draw a fresh replacement from remaining pool');
+  assert.notEqual(replaceRes.replacementWinner.userId, absentWinner.userId);
+  assert.equal(credited.length, 0, 'Still zero credits during replacement');
+
+  const pendingAfterReplace = replaceRes.winners.filter((w) => w.withdrawalStatus === 'PENDING_APPROVAL');
+  assert.equal(pendingAfterReplace.length, 5, 'Must still have 5 active pending winners');
+  assert.ok(
+    !pendingAfterReplace.some((w) => w.userId === absentWinner.userId),
+    'Excluded no-show must not remain in pending winners'
+  );
+
+  // 4. Fire 10 simultaneous Approve & Disburse clicks -> ONLY 1 may succeed, exactly 5 approved winners credited
+  const approveAttempts = await Promise.allSettled(
+    Array.from({ length: 10 }, () => svc.approveAndDisburse(campaign.id, 'founder'))
+  );
+  const approveFulfilled = approveAttempts.filter((r) => r.status === 'fulfilled');
+  const approveRejected = approveAttempts.filter((r) => r.status === 'rejected');
+
+  assert.equal(approveFulfilled.length, 1, `Expected 1 winning approval, got ${approveFulfilled.length}`);
+  assert.equal(approveRejected.length, 9, `Expected 9 rejections, got ${approveRejected.length}`);
+
+  const approveRes = (approveFulfilled[0] as PromiseFulfilledResult<any>).value;
+  assert.equal(approveRes.campaign.status, 'DRAWN');
+  assert.equal(approveRes.campaign.disbursedNgn, 10000);
   assert.equal(credited.length, 5);
   assert.equal(notified.length, 5);
-  assert.equal(new Set(credited.map((c) => c.userId)).size, 5, 'All 5 winners must be unique');
+  assert.equal(new Set(credited.map((c) => c.userId)).size, 5, 'All 5 credited winners must be unique');
+  assert.ok(
+    !credited.some((c) => c.userId === absentWinner.userId),
+    'Excluded out-of-event user must NEVER be credited'
+  );
 
-  // 3. Withdrawal fee override + anti-Sybil same-NUBAN protection
-  const w1 = drawRes.winners[0];
-  const w2 = drawRes.winners[1];
+  // 5. Withdrawal fee override + anti-Sybil same-NUBAN protection
+  const creditedWinners = approveRes.winners.filter((w: any) => w.withdrawalStatus === 'CREDITED');
+  assert.equal(creditedWinners.length, 5);
+  const w1 = creditedWinners[0];
+  const w2 = creditedWinners[1];
   const override1 = await svc.resolveWinnerWithdrawalOverride(w1.userId, '8102524846');
   assert.ok(override1);
   assert.equal(override1.withdrawalFeeNgn, 0);

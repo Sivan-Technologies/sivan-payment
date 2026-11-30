@@ -99,8 +99,8 @@ jobs:
             cd /var/www/sivan/sivan-payment
             npm ci --omit=dev --no-audit --no-fund
             pm2 restart payment-gateway --update-env
-            sleep 10
-            code=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:10000/health)
+            sleep 5
+            code=$(curl -sS --retry 10 --retry-delay 2 --retry-connrefused -o /dev/null -w "%{http_code}" http://127.0.0.1:10000/health)
             echo "PAYMENT_HEALTH:$code"
             test "$code" = "200"
           '
