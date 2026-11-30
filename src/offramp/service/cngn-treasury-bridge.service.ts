@@ -24,10 +24,59 @@ export type CngnIntentStatus =
 
 export type CngnRoutingMode = 'single' | 'multi';
 
+export type CngnUtilityCategory = 'airtime' | 'data' | 'electricity' | 'cable' | 'betting';
+
+export interface CngnUtilityCategoryConfig {
+  enabled: boolean;
+  feeNgn: number;
+  minCngn: number;
+}
+
+export type CngnUtilitiesConfig = Record<CngnUtilityCategory, CngnUtilityCategoryConfig>;
+
 export const ALLOWED_PAYOUT_PROVIDERS = ['nomba', '9psb', 'paystack'] as const;
+
+export const CNGN_UTILITY_CATEGORIES: readonly CngnUtilityCategory[] = [
+  'airtime',
+  'data',
+  'electricity',
+  'cable',
+  'betting',
+] as const;
+
+export function defaultCngnUtilityConfig(): CngnUtilitiesConfig {
+  return {
+    airtime: { enabled: true, feeNgn: 0, minCngn: 100 },
+    data: { enabled: true, feeNgn: 0, minCngn: 100 },
+    electricity: { enabled: true, feeNgn: 100, minCngn: 1000 },
+    cable: { enabled: true, feeNgn: 100, minCngn: 1000 },
+    betting: { enabled: true, feeNgn: 100, minCngn: 1000 },
+  };
+}
+
+export function normalizeCngnUtilityConfig(raw: unknown): CngnUtilitiesConfig {
+  const defaults = defaultCngnUtilityConfig();
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
+  const out = { ...defaults };
+  for (const cat of CNGN_UTILITY_CATEGORIES) {
+    const entry = obj[cat];
+    if (entry && typeof entry === 'object') {
+      const feeNgn = Number(entry.feeNgn);
+      const minCngn = Number(entry.minCngn);
+      out[cat] = {
+        enabled: typeof entry.enabled === 'boolean' ? entry.enabled : defaults[cat].enabled,
+        feeNgn: Number.isFinite(feeNgn) && feeNgn >= 0 ? Math.round(feeNgn * 100) / 100 : defaults[cat].feeNgn,
+        minCngn: Number.isFinite(minCngn) && minCngn >= 50 ? Math.round(minCngn * 100) / 100 : defaults[cat].minCngn,
+      };
+    }
+  }
+  return out;
+}
 
 export interface CngnBridgeSettings {
   bridgeEnabled: boolean;
+  cngnUtilitiesEnabled: boolean;
+  utilityConfig: CngnUtilitiesConfig;
   routingMode: CngnRoutingMode;
   activePayoutProvider: string;
   providerPriority: string[];
@@ -171,6 +220,8 @@ function defaultSettingsFromEnv(): CngnBridgeSettings {
   const primary = (process.env.BANKING_RAIL_PROVIDER || 'nomba').toLowerCase().trim();
   return {
     bridgeEnabled: String(process.env.CNGN_TREASURY_BRIDGE_ENABLED || 'false').toLowerCase() === 'true',
+    cngnUtilitiesEnabled: String(process.env.CNGN_UTILITIES_ENABLED || 'false').toLowerCase() === 'true',
+    utilityConfig: defaultCngnUtilityConfig(),
     routingMode: 'single',
     activePayoutProvider: primary,
     providerPriority: normalizeProviderPriority(undefined, primary),
@@ -247,6 +298,19 @@ export class CngnTreasuryBridgeService {
         ADD COLUMN IF NOT EXISTS routing_mode TEXT NOT NULL DEFAULT 'single';
       ALTER TABLE cngn_bridge_settings
         ADD COLUMN IF NOT EXISTS provider_priority TEXT[] NOT NULL DEFAULT ARRAY['nomba','9psb'];
+      ALTER TABLE cngn_bridge_settings
+        ADD COLUMN IF NOT EXISTS cngn_utilities_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE cngn_bridge_settings
+        ADD COLUMN IF NOT EXISTS utility_config JSONB;
+
+      CREATE TABLE IF NOT EXISTS cngn_redeemed_tx_locks (
+        tx_hash_lower TEXT NOT NULL,
+        log_index INTEGER NOT NULL,
+        intent_type TEXT NOT NULL,
+        intent_id TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (tx_hash_lower, log_index)
+      );
 
       CREATE TABLE IF NOT EXISTS cngn_partner_kyc_profiles (
         partner_key_id TEXT PRIMARY KEY,
@@ -352,6 +416,8 @@ export class CngnTreasuryBridgeService {
       String(r.routing_mode || 'single').toLowerCase() === 'multi' ? 'multi' : 'single';
     return {
       bridgeEnabled: Boolean(r.bridge_enabled),
+      cngnUtilitiesEnabled: Boolean(r.cngn_utilities_enabled),
+      utilityConfig: normalizeCngnUtilityConfig(r.utility_config),
       routingMode,
       activePayoutProvider: activeProvider,
       providerPriority: normalizeProviderPriority(r.provider_priority, activeProvider),
@@ -386,9 +452,20 @@ export class CngnTreasuryBridgeService {
       activePayoutProvider
     );
 
+    const utilityConfig = normalizeCngnUtilityConfig(
+      patch.utilityConfig !== undefined
+        ? { ...current.utilityConfig, ...patch.utilityConfig }
+        : current.utilityConfig
+    );
+
     const next: CngnBridgeSettings = {
       ...current,
       ...patch,
+      cngnUtilitiesEnabled:
+        typeof patch.cngnUtilitiesEnabled === 'boolean'
+          ? patch.cngnUtilitiesEnabled
+          : current.cngnUtilitiesEnabled,
+      utilityConfig,
       routingMode,
       activePayoutProvider,
       providerPriority,
@@ -433,6 +510,8 @@ export class CngnTreasuryBridgeService {
         fee_tier_3_ngn = $13,
         fraud_fail_closed_threshold_ngn = $14,
         updated_by = $15,
+        cngn_utilities_enabled = $16,
+        utility_config = $17::jsonb,
         updated_at = NOW()
       WHERE id = 1`,
       [
@@ -451,6 +530,8 @@ export class CngnTreasuryBridgeService {
         next.feeTier3Ngn,
         next.fraudFailClosedThresholdNgn,
         updatedBy,
+        next.cngnUtilitiesEnabled,
+        JSON.stringify(next.utilityConfig),
       ]
     );
     return this.getSettings();
@@ -1165,6 +1246,125 @@ export class CngnTreasuryBridgeService {
     return { matched: true, intentId: updated.id, status: updated.status };
   }
 
+  /**
+   * Shared cross-endpoint replay lock (bank payouts + agentic utilities).
+   * Guarantees a single Celo cNGN (txHash, logIndex) can NEVER be redeemed twice
+   * across /api/v1/cngn/payout-intents and /api/v1/cngn/utility-intents.
+   */
+  public async acquireCrossEndpointTxLock(
+    txHashLower: string,
+    logIndex: number,
+    intentType: 'payout' | 'utility',
+    intentId: string
+  ): Promise<void> {
+    await this.ensureSchema();
+    const lockKey = `${txHashLower}:${logIndex}`;
+    const pool = this.getPool();
+    if (!pool) {
+      if (this.memoryTxLocks.has(lockKey)) {
+        throw new CngnBridgeError(409, 'TX_ALREADY_REDEEMED', 'This Celo cNGN transaction has already been redeemed.');
+      }
+      this.memoryTxLocks.add(lockKey);
+      return;
+    }
+
+    const res = await pool.query(
+      `INSERT INTO cngn_redeemed_tx_locks (tx_hash_lower, log_index, intent_type, intent_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tx_hash_lower, log_index) DO NOTHING
+       RETURNING intent_id`,
+      [txHashLower, logIndex, intentType, intentId]
+    );
+    if (res.rowCount !== 1) {
+      throw new CngnBridgeError(409, 'TX_ALREADY_REDEEMED', 'This Celo cNGN transaction has already been redeemed.');
+    }
+  }
+
+  /**
+   * Reusable 8-point Celo Mainnet cNGN on-chain verifier shared by bank payouts and utilities.
+   */
+  public async verifyOnChainCngnTransfer(params: {
+    celoTxHash: string;
+    createdAt: string;
+    treasuryWallet: string;
+    expectedCngnRaw: string;
+    partnerKeyId?: string | null;
+  }): Promise<{ txHashLower: string; logIndex: number; from: string; valueRaw: string }> {
+    const cleanHash = String(params.celoTxHash || '').trim();
+    if (!/^0x[a-fA-F0-9]{64}$/.test(cleanHash)) {
+      throw new CngnBridgeError(400, 'INVALID_TX_HASH', 'celoTxHash must be a valid 32-byte 0x transaction hash.');
+    }
+    const rpc = this.deps.rpcCall || ((m, p) => celoRpc(m, p, { production: true }));
+    const receipt = await rpc<any>('eth_getTransactionReceipt', [cleanHash]);
+    if (!receipt) {
+      throw new CngnBridgeError(409, 'TX_NOT_CONFIRMED', 'Celo transaction receipt not found on-chain yet.');
+    }
+    if (receipt.status !== '0x1') {
+      throw new CngnBridgeError(400, 'TX_REVERTED', 'Celo transaction reverted on-chain (status != 0x1).');
+    }
+
+    const block = await rpc<any>('eth_getBlockByNumber', [receipt.blockNumber, false]);
+    if (!block?.timestamp) {
+      throw new CngnBridgeError(502, 'BLOCK_LOOKUP_FAILED', 'Unable to verify Celo block timestamp.');
+    }
+    const blockTsMs = Number(BigInt(block.timestamp)) * 1000;
+    const intentCreatedMs = new Date(params.createdAt).getTime();
+    if (blockTsMs < intentCreatedMs - 30_000) {
+      throw new CngnBridgeError(400, 'HISTORICAL_TX_REJECTED', 'Transaction was mined before this intent was created.');
+    }
+
+    const expectedTreasury = params.treasuryWallet.toLowerCase();
+    const expectedRaw = BigInt(params.expectedCngnRaw);
+    const logs: any[] = Array.isArray(receipt.logs) ? receipt.logs : [];
+
+    let matchedLog: { logIndex: number; from: string; value: bigint } | null = null;
+    for (const log of logs) {
+      if (String(log.address || '').toLowerCase() !== CELO_CNGN_MAINNET.toLowerCase()) continue;
+      const topics: string[] = Array.isArray(log.topics) ? log.topics : [];
+      if (topics.length < 3 || String(topics[0]).toLowerCase() !== ERC20_TRANSFER_TOPIC) continue;
+      const fromAddr = `0x${String(topics[1]).slice(-40)}`.toLowerCase();
+      const toAddr = `0x${String(topics[2]).slice(-40)}`.toLowerCase();
+      if (toAddr !== expectedTreasury) continue;
+      const value = BigInt(log.data || '0x0');
+      const logIndex = typeof log.logIndex === 'string' ? Number(BigInt(log.logIndex)) : Number(log.logIndex || 0);
+      matchedLog = { logIndex, from: fromAddr, value };
+      break;
+    }
+
+    if (!matchedLog) {
+      throw new CngnBridgeError(
+        400,
+        'NO_CANONICAL_CNGN_TRANSFER',
+        'Transaction does not contain a canonical Celo cNGN Transfer event to Sivan treasury.'
+      );
+    }
+    if (matchedLog.value < expectedRaw) {
+      throw new CngnBridgeError(
+        400,
+        'UNDERPAYMENT_REJECTED',
+        `Received cNGN (${matchedLog.value.toString()}) is less than expected (${expectedRaw.toString()}).`
+      );
+    }
+
+    if (params.partnerKeyId) {
+      const partner = await this.getPartnerProfile(params.partnerKeyId);
+      if (partner && partner.approvedWallets.length > 0 && !partner.approvedWallets.includes(matchedLog.from)) {
+        throw new CngnBridgeError(
+          403,
+          'SENDER_WALLET_NOT_ALLOWLISTED',
+          `Sender wallet ${matchedLog.from} is not in partner's approved Celo wallets.`
+        );
+      }
+    }
+
+    return {
+      txHashLower: cleanHash.toLowerCase(),
+      logIndex: matchedLog.logIndex,
+      from: matchedLog.from,
+      valueRaw: matchedLog.value.toString(),
+    };
+  }
+
   private async acquireDispatchLock(
     intentId: string,
     txHashLower: string,
@@ -1173,17 +1373,13 @@ export class CngnTreasuryBridgeService {
     receivedRaw: string,
     providerName: string
   ): Promise<void> {
-    const lockKey = `${txHashLower}:${logIndex}`;
+    await this.acquireCrossEndpointTxLock(txHashLower, logIndex, 'payout', intentId);
     const pool = this.getPool();
     if (!pool) {
-      if (this.memoryTxLocks.has(lockKey)) {
-        throw new CngnBridgeError(409, 'TX_ALREADY_REDEEMED', 'This Celo cNGN transaction has already been redeemed.');
-      }
       const row = this.memoryIntents.get(intentId);
       if (!row || row.status !== 'AWAITING_CNGN') {
         throw new CngnBridgeError(409, 'INTENT_ALREADY_CLAIMED', 'Payout intent was already claimed by another request.');
       }
-      this.memoryTxLocks.add(lockKey);
       row.celoTxHash = txHashLower;
       row.celoLogIndex = logIndex;
       row.senderWallet = senderWallet;

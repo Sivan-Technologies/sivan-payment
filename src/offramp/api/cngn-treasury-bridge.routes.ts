@@ -6,7 +6,9 @@ import {
   cngnTreasuryBridgeService,
   CngnBridgeError,
   type CngnBridgeSettings,
+  type CngnUtilityCategory,
 } from '../service/cngn-treasury-bridge.service.js';
+import { cngnUtilitiesService, CELO_CNGN_MAINNET } from '../service/cngn-utilities.service.js';
 
 function handleBridgeError(reply: FastifyReply, err: any) {
   if (err instanceof CngnBridgeError) {
@@ -270,4 +272,133 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
       return handleBridgeError(reply, err);
     }
   });
+
+  // ─── Agentic cNGN Utilities & Bills Endpoints (sk_test_sivan_... or sk_live_sivan_...) ──
+
+  app.post<{
+    Body: {
+      serviceType: CngnUtilityCategory;
+      amountNgn: number;
+      targetPayload?: Record<string, any>;
+      phoneNumber?: string;
+      network?: string;
+      planId?: string;
+      planCode?: string;
+      meterNumber?: string;
+      disco?: string;
+      meterType?: string;
+      smartcardNumber?: string;
+      provider?: string;
+      customerId?: string;
+      agentId?: string;
+    };
+  }>(
+    '/api/v1/cngn/utility-intents',
+    { preHandler: requireDeveloperApiKey },
+    async (request, reply) => {
+      try {
+        const auth = (request as any).developerAuth as DeveloperAuthContext;
+        const body = request.body || ({} as any);
+        const targetPayload = body.targetPayload || {
+          phoneNumber: body.phoneNumber,
+          network: body.network,
+          planId: body.planId,
+          planCode: body.planCode,
+          meterNumber: body.meterNumber,
+          disco: body.disco,
+          meterType: body.meterType,
+          smartcardNumber: body.smartcardNumber,
+          provider: body.provider,
+          customerId: body.customerId,
+        };
+        const intent = await cngnUtilitiesService.createUtilityIntent({
+          requestId: String(request.id),
+          environment: auth.isLive ? 'live' : 'sandbox',
+          partnerKeyId: auth.keyId,
+          userId: auth.keyId,
+          agentId: body.agentId,
+          serviceType: body.serviceType,
+          amountNgn: Number(body.amountNgn),
+          targetPayload,
+          ipAddress: request.ip,
+        });
+        return reply.code(201).send({
+          status: 'ok',
+          intent,
+          instructions: {
+            network: 'celo-mainnet',
+            token: 'cNGN',
+            cngnContract: CELO_CNGN_MAINNET,
+            treasuryWallet: intent.treasuryWallet,
+            expectedCngnRaw: intent.expectedCngnRaw,
+            billAmountNgn: intent.billAmountNgn,
+            feeNgn: intent.feeNgn,
+            totalCngn: intent.totalCngn,
+            confirmEndpoint: `/api/v1/cngn/utility-intents/${intent.id}/confirm`,
+          },
+        });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
+
+  app.post<{
+    Params: { id: string };
+    Body: { celoTxHash: string };
+  }>(
+    '/api/v1/cngn/utility-intents/:id/confirm',
+    { preHandler: requireDeveloperApiKey },
+    async (request, reply) => {
+      try {
+        const auth = (request as any).developerAuth as DeveloperAuthContext;
+        const existing = await cngnUtilitiesService.getUtilityIntent(request.params.id);
+        if (!existing) {
+          throw new CngnBridgeError(404, 'INTENT_NOT_FOUND', 'cNGN utility intent not found.');
+        }
+        if (existing.partnerKeyId && existing.partnerKeyId !== auth.keyId) {
+          throw new CngnBridgeError(403, 'FORBIDDEN', 'This utility intent belongs to another partner key.');
+        }
+        const updated = await cngnUtilitiesService.confirmUtilityIntent(
+          request.params.id,
+          request.body?.celoTxHash
+        );
+        return reply.send({ status: 'ok', intent: updated });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
+
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/cngn/utility-intents/:id',
+    { preHandler: requireDeveloperApiKey },
+    async (request, reply) => {
+      try {
+        const auth = (request as any).developerAuth as DeveloperAuthContext;
+        const intent = await cngnUtilitiesService.getUtilityIntent(request.params.id);
+        if (!intent) {
+          throw new CngnBridgeError(404, 'INTENT_NOT_FOUND', 'cNGN utility intent not found.');
+        }
+        if (intent.partnerKeyId && intent.partnerKeyId !== auth.keyId) {
+          throw new CngnBridgeError(403, 'FORBIDDEN', 'This utility intent belongs to another partner key.');
+        }
+        return reply.send({ status: 'ok', intent });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
+
+  app.get<{ Querystring: { limit?: string } }>(
+    '/api/admin/cngn-bridge/utility-intents',
+    async (request, reply) => {
+      try {
+        const intents = await cngnUtilitiesService.listUtilityIntents(Number(request.query?.limit || 30));
+        return reply.send({ status: 'ok', intents });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
 }
