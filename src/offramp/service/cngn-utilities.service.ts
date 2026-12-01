@@ -18,11 +18,19 @@ import {
   CNGN_UTILITY_CATEGORIES,
   type CngnUtilityCategory,
 } from './cngn-treasury-bridge.service.js';
+import {
+  executeExactCngnOnChainRefund,
+  type CngnRefundStatus,
+  type ExactCngnRefundParams,
+  type ExactCngnRefundResult,
+} from './cngn-refund.service.js';
 
 export type CngnUtilityIntentStatus =
   | 'AWAITING_CNGN'
   | 'CNGN_VERIFIED'
   | 'COMPLETED'
+  | 'FAILED_REFUNDED_ON_CHAIN'
+  | 'FAILED_REFUND_PENDING'
   | 'FAILED_REFUNDED_TO_NGN_BALANCE'
   | 'EXPIRED'
   | 'SANDBOX_SIMULATED';
@@ -50,6 +58,11 @@ export interface CngnUtilityIntentRecord {
   electricityToken?: string | null;
   failureReason?: string | null;
   fraudVerdict?: string | null;
+  refundStatus?: CngnRefundStatus;
+  refundTxHash?: string | null;
+  refundAmountRaw?: string | null;
+  refundError?: string | null;
+  refundedAt?: string | null;
   createdAt: string;
   expiresAt: string;
   completedAt?: string | null;
@@ -74,6 +87,7 @@ export interface CngnUtilitiesDeps {
   evaluateFraud?: (input: Parameters<typeof fraudClient.evaluate>[0]) => Promise<FraudEvaluationResult>;
   creditUserNgn?: (params: { userId: string; amountNgn: number; intentId: string; serviceType: CngnUtilityCategory }) => Promise<void>;
   fulfillUtility?: (intent: CngnUtilityIntentRecord) => Promise<{ receiptRef: string; token?: string }>;
+  refundBroadcaster?: (params: ExactCngnRefundParams) => Promise<ExactCngnRefundResult>;
 }
 
 function getTreasuryWalletFromEnv(): string {
@@ -158,6 +172,17 @@ export class CngnUtilitiesService {
 
       CREATE INDEX IF NOT EXISTS idx_cngn_utility_intents_created
         ON cngn_utility_intents (created_at DESC);
+
+      ALTER TABLE cngn_utility_intents
+        ADD COLUMN IF NOT EXISTS refund_status TEXT NOT NULL DEFAULT 'NONE';
+      ALTER TABLE cngn_utility_intents
+        ADD COLUMN IF NOT EXISTS refund_tx_hash TEXT;
+      ALTER TABLE cngn_utility_intents
+        ADD COLUMN IF NOT EXISTS refund_amount_raw TEXT;
+      ALTER TABLE cngn_utility_intents
+        ADD COLUMN IF NOT EXISTS refund_error TEXT;
+      ALTER TABLE cngn_utility_intents
+        ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
     `);
 
     this.schemaReady = true;
@@ -187,6 +212,11 @@ export class CngnUtilitiesService {
       electricityToken: r.electricity_token || null,
       failureReason: r.failure_reason || null,
       fraudVerdict: r.fraud_verdict || null,
+      refundStatus: (r.refund_status || 'NONE') as CngnRefundStatus,
+      refundTxHash: r.refund_tx_hash || null,
+      refundAmountRaw: r.refund_amount_raw != null ? String(r.refund_amount_raw) : null,
+      refundError: r.refund_error || null,
+      refundedAt: r.refunded_at ? new Date(r.refunded_at).toISOString() : null,
       createdAt: new Date(r.created_at).toISOString(),
       expiresAt: new Date(r.expires_at).toISOString(),
       completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
@@ -661,45 +691,135 @@ export class CngnUtilitiesService {
       );
       return (await this.getUtilityIntent(intent.id))!;
     } catch (err: any) {
-      // If provider rejects/times out, credit billAmountNgn safely to NGN ledger (never lost)
-      if (this.deps.creditUserNgn) {
+      const reason = err?.message || 'Utility provider rejected request.';
+
+      // Preserve legacy creditUserNgn mock path ONLY when creditUserNgn is explicitly injected without refundBroadcaster
+      if (this.deps.creditUserNgn && !this.deps.refundBroadcaster) {
         await this.deps.creditUserNgn({
           userId: intent.userId,
           amountNgn: intent.billAmountNgn,
           intentId: intent.id,
           serviceType: intent.serviceType,
         });
-      } else {
-        await createBalanceLedgerEntry(
-          {
-            userId: intent.userId,
-            asset: 'ngn',
-            amount: intent.billAmountNgn.toFixed(2),
-            kind: 'credit_available',
-            status: 'available',
-            sourceType: 'cngn_utility_refund',
-            sourceId: intent.id,
-            transferId: `cngn_util_refund_${intent.id}`,
-            description: `Celo cNGN Utility Refund (${intent.serviceType.toUpperCase()})`,
-          },
-          { actorType: 'system', actorId: 'cngn-utilities' }
-        ).catch(() => {});
+        if (!pool) {
+          const mem = this.memoryIntents.get(intent.id)!;
+          mem.status = 'FAILED_REFUNDED_TO_NGN_BALANCE';
+          mem.failureReason = reason;
+          return { ...mem };
+        }
+        await pool.query(
+          `UPDATE cngn_utility_intents
+           SET status = 'FAILED_REFUNDED_TO_NGN_BALANCE', failure_reason = $2
+           WHERE id = $1`,
+          [intent.id, reason]
+        );
+        return (await this.getUtilityIntent(intent.id))!;
       }
-      const reason = err?.message || 'Utility provider rejected request; billAmountNgn remains credited in Sivan NGN balance.';
+
       if (!pool) {
         const mem = this.memoryIntents.get(intent.id)!;
-        mem.status = 'FAILED_REFUNDED_TO_NGN_BALANCE';
+        mem.status = 'FAILED_REFUND_PENDING';
         mem.failureReason = reason;
+      } else {
+        await pool.query(
+          `UPDATE cngn_utility_intents
+           SET status = 'FAILED_REFUND_PENDING', failure_reason = $2
+           WHERE id = $1`,
+          [intent.id, reason]
+        );
+      }
+
+      return await this.refundFailedUtilityOnChain(intent.id);
+    }
+  }
+
+  /**
+   * Exact full-amount on-chain cNGN refund to the verified senderWallet.
+   * Never issues partial refunds.
+   */
+  public async refundFailedUtilityOnChain(intentId: string): Promise<CngnUtilityIntentRecord> {
+    await this.ensureSchema();
+    const pool = this.getPool();
+    const broadcaster = this.deps.refundBroadcaster || executeExactCngnOnChainRefund;
+
+    if (!pool) {
+      const mem = this.memoryIntents.get(intentId);
+      if (!mem) throw new CngnBridgeError(404, 'INTENT_NOT_FOUND', 'Utility intent not found.');
+      if (mem.environment !== 'live' || !['FAILED_REFUND_PENDING', 'FAILED_REFUNDED_ON_CHAIN'].includes(mem.status)) {
         return { ...mem };
       }
-      await pool.query(
-        `UPDATE cngn_utility_intents
-         SET status = 'FAILED_REFUNDED_TO_NGN_BALANCE', failure_reason = $2
-         WHERE id = $1`,
-        [intent.id, reason]
-      );
-      return (await this.getUtilityIntent(intent.id))!;
+      if (mem.refundStatus === 'LOCKED' || mem.refundStatus === 'REFUNDED') {
+        return { ...mem };
+      }
+      if (!mem.senderWallet || !mem.receivedCngnRaw) {
+        mem.refundStatus = 'FAILED';
+        mem.refundError = 'Missing verified senderWallet or receivedCngnRaw.';
+        return { ...mem };
+      }
+      mem.refundStatus = 'LOCKED';
+      const result = await broadcaster({
+        intentId: mem.id,
+        senderWallet: mem.senderWallet,
+        receivedCngnRaw: mem.receivedCngnRaw,
+      });
+      mem.refundStatus = result.outcome;
+      mem.refundAmountRaw = result.amountRaw;
+      mem.refundTxHash = result.txHash || null;
+      mem.refundError = result.error || null;
+      if (result.outcome === 'REFUNDED') {
+        mem.status = 'FAILED_REFUNDED_ON_CHAIN';
+        mem.refundedAt = new Date().toISOString();
+      }
+      return { ...mem };
     }
+
+    const lockRes = await pool.query(
+      `UPDATE cngn_utility_intents
+       SET refund_status = 'LOCKED', refund_error = NULL
+       WHERE id = $1
+         AND environment = 'live'
+         AND status IN ('FAILED_REFUND_PENDING', 'FAILED_REFUNDED_TO_NGN_BALANCE')
+         AND COALESCE(refund_status, 'NONE') IN ('NONE', 'FAILED', 'PENDING_TOPUP')
+       RETURNING *`,
+      [intentId]
+    );
+    if (lockRes.rowCount === 0) {
+      const existing = await this.getUtilityIntent(intentId);
+      if (!existing) throw new CngnBridgeError(404, 'INTENT_NOT_FOUND', 'Utility intent not found.');
+      return existing;
+    }
+
+    const locked = this.mapRow(lockRes.rows[0]);
+    if (!locked.senderWallet || !locked.receivedCngnRaw) {
+      const errRes = await pool.query(
+        `UPDATE cngn_utility_intents
+         SET refund_status = 'FAILED', refund_error = $2
+         WHERE id = $1
+         RETURNING *`,
+        [intentId, 'Missing verified senderWallet or receivedCngnRaw.']
+      );
+      return this.mapRow(errRes.rows[0]);
+    }
+
+    const result = await broadcaster({
+      intentId: locked.id,
+      senderWallet: locked.senderWallet,
+      receivedCngnRaw: locked.receivedCngnRaw,
+    });
+
+    const finalRes = await pool.query(
+      `UPDATE cngn_utility_intents
+       SET status = CASE WHEN $2 = 'REFUNDED' THEN 'FAILED_REFUNDED_ON_CHAIN' ELSE status END,
+           refund_status = $2,
+           refund_tx_hash = COALESCE($3, refund_tx_hash),
+           refund_amount_raw = $4,
+           refund_error = $5,
+           refunded_at = CASE WHEN $2 = 'REFUNDED' THEN NOW() ELSE refunded_at END
+       WHERE id = $1
+       RETURNING *`,
+      [intentId, result.outcome, result.txHash || null, result.amountRaw, result.error || null]
+    );
+    return this.mapRow(finalRes.rows[0]);
   }
 }
 

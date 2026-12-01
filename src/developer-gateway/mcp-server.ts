@@ -687,7 +687,7 @@ export class McpServerEngine {
 
         const [payoutRes, utilityRes] = await Promise.all([
           pool.query(
-            `SELECT id, merchant_tx_ref, environment, gross_ngn, unified_fee_ngn, net_payout_ngn, bank_name, account_number, account_name, status, celo_tx_hash, created_at, completed_at
+            `SELECT id, merchant_tx_ref, environment, gross_ngn, unified_fee_ngn, net_payout_ngn, bank_name, account_number, account_name, status, celo_tx_hash, refund_status, refund_tx_hash, refund_amount_raw, refund_error, refunded_at, created_at, completed_at
              FROM cngn_treasury_payout_intents
              WHERE partner_key_id = $1 AND environment = $2
              ORDER BY created_at DESC
@@ -695,7 +695,7 @@ export class McpServerEngine {
             [authContext.keyId, environment, limit]
           ),
           pool.query(
-            `SELECT id, environment, service_type, target_payload, bill_amount_ngn, fee_ngn, total_cngn, status, celo_tx_hash, utility_receipt_ref, electricity_token, created_at, completed_at
+            `SELECT id, environment, service_type, target_payload, bill_amount_ngn, fee_ngn, total_cngn, status, celo_tx_hash, utility_receipt_ref, electricity_token, refund_status, refund_tx_hash, refund_amount_raw, refund_error, refunded_at, created_at, completed_at
              FROM cngn_utility_intents
              WHERE partner_key_id = $1 AND environment = $2
              ORDER BY created_at DESC
