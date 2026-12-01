@@ -3,6 +3,9 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { b2bMerchantService } from '../service/b2b-merchant.service.js';
 import type { B2bMerchantRecord } from '../../database/types.js';
+import { db } from '../../database/json-database.js';
+import { cngnTreasuryBridgeService } from '../../offramp/service/cngn-treasury-bridge.service.js';
+import { cngnUtilitiesService } from '../../offramp/service/cngn-utilities.service.js';
 
 const createMerchantSchema = z.object({
   name: z.string().min(2, 'Merchant name is required'),
@@ -569,6 +572,135 @@ export async function businessRoutes(app: FastifyInstance) {
       return reply.status(statusCode).send({
         success: false,
         error: err?.message || 'Failed to fetch flows',
+      });
+    }
+  });
+
+  /**
+   * GET /api/v1/business/partner/cngn-intents
+   * Lists Celo cNGN bank payout intents and utility intents scoped strictly to the authenticated partner.
+   */
+  app.get('/api/v1/business/partner/cngn-intents', async (request: FastifyRequest<{ Querystring: { environment?: string; limit?: string } }>, reply: FastifyReply) => {
+    try {
+      const merchant = await authenticatePartner(request);
+      const envFilter = request.query.environment === 'sandbox' || request.query.environment === 'live'
+        ? request.query.environment
+        : null;
+      const limit = Math.min(Math.max(1, parseInt(request.query.limit || '50', 10) || 50), 100);
+
+      await Promise.all([
+        cngnTreasuryBridgeService.ensureSchema(),
+        cngnUtilitiesService.ensureSchema(),
+      ]);
+
+      const pool = (db as any).getPool?.();
+      if (!pool) {
+        return reply.send({
+          success: true,
+          payoutIntents: [],
+          utilityIntents: [],
+          summary: { totalCompletedVolumeNgn: 0, totalCompletedCount: 0, totalPendingCount: 0 },
+        });
+      }
+
+      const [payoutRes, utilityRes] = await Promise.all([
+        pool.query(
+          `SELECT id, environment, merchant_tx_ref, celo_tx_hash, gross_ngn, unified_fee_ngn, net_payout_ngn,
+                  bank_name, account_number, account_name, status, dispatched_provider, created_at, completed_at
+           FROM cngn_treasury_payout_intents
+           WHERE partner_key_id = $1
+             AND ($2::text IS NULL OR environment = $2)
+           ORDER BY created_at DESC
+           LIMIT $3`,
+          [merchant.id, envFilter, limit]
+        ),
+        pool.query(
+          `SELECT id, environment, service_type, target_payload, verified_customer_name,
+                  bill_amount_ngn, fee_ngn, total_cngn, status, celo_tx_hash,
+                  utility_receipt_ref, electricity_token, created_at, completed_at
+           FROM cngn_utility_intents
+           WHERE partner_key_id = $1
+             AND ($2::text IS NULL OR environment = $2)
+           ORDER BY created_at DESC
+           LIMIT $3`,
+          [merchant.id, envFilter, limit]
+        ),
+      ]);
+
+      const payoutIntents = payoutRes.rows.map((r: any) => ({
+        id: String(r.id),
+        kind: 'payout' as const,
+        environment: r.environment === 'sandbox' ? 'sandbox' : 'live',
+        reference: String(r.merchant_tx_ref || r.id),
+        celoTxHash: r.celo_tx_hash || null,
+        grossNgn: Number(r.gross_ngn),
+        feeNgn: Number(r.unified_fee_ngn),
+        netNgn: Number(r.net_payout_ngn),
+        targetLabel: `${r.bank_name || 'Bank'} . ${r.account_name} (${r.account_number})`,
+        rail: r.dispatched_provider || null,
+        status: String(r.status),
+        createdAt: new Date(r.created_at).toISOString(),
+        completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
+      }));
+
+      const utilityIntents = utilityRes.rows.map((r: any) => {
+        const p = (r.target_payload && typeof r.target_payload === 'object' ? r.target_payload : {}) as Record<string, any>;
+        const targetText =
+          p.phoneNumber || p.phone || p.meterNumber || p.smartcardNumber || p.customerId || '';
+        return {
+          id: String(r.id),
+          kind: 'utility' as const,
+          environment: r.environment === 'sandbox' ? 'sandbox' : 'live',
+          serviceType: String(r.service_type),
+          celoTxHash: r.celo_tx_hash || null,
+          billAmountNgn: Number(r.bill_amount_ngn),
+          feeNgn: Number(r.fee_ngn),
+          totalCngn: Number(r.total_cngn),
+          targetLabel: `${String(r.service_type).toUpperCase()}${targetText ? ` . ${targetText}` : ''}${r.verified_customer_name ? ` (${r.verified_customer_name})` : ''}`,
+          receiptRef: r.utility_receipt_ref || null,
+          electricityToken: r.electricity_token || null,
+          status: String(r.status),
+          createdAt: new Date(r.created_at).toISOString(),
+          completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
+        };
+      });
+
+      let totalCompletedVolumeNgn = 0;
+      let totalCompletedCount = 0;
+      let totalPendingCount = 0;
+
+      for (const p of payoutIntents) {
+        if (p.status === 'COMPLETED' || p.status === 'SANDBOX_SIMULATED') {
+          totalCompletedVolumeNgn += p.grossNgn;
+          totalCompletedCount += 1;
+        } else if (['AWAITING_CNGN', 'CNGN_VERIFIED', 'PAYOUT_DISPATCHING', 'PAYOUT_PENDING_CONFIRMATION', 'PAYOUT_UNKNOWN'].includes(p.status)) {
+          totalPendingCount += 1;
+        }
+      }
+      for (const u of utilityIntents) {
+        if (u.status === 'COMPLETED' || u.status === 'SANDBOX_SIMULATED') {
+          totalCompletedVolumeNgn += u.totalCngn;
+          totalCompletedCount += 1;
+        } else if (['AWAITING_CNGN', 'CNGN_VERIFIED'].includes(u.status)) {
+          totalPendingCount += 1;
+        }
+      }
+
+      return reply.send({
+        success: true,
+        payoutIntents,
+        utilityIntents,
+        summary: {
+          totalCompletedVolumeNgn,
+          totalCompletedCount,
+          totalPendingCount,
+        },
+      });
+    } catch (err: any) {
+      const statusCode = err?.message?.includes('token') || err?.message?.includes('Authorization') ? 401 : 400;
+      return reply.status(statusCode).send({
+        success: false,
+        error: err?.message || 'Failed to fetch partner cNGN intents',
       });
     }
   });
