@@ -186,7 +186,7 @@ export const developerGatewayRoutes: FastifyPluginAsync = async (app: FastifyIns
       }
 
       try {
-        const result = await mcpServerEngine.executeTool(toolName, toolArgs);
+        const result = await mcpServerEngine.executeTool(toolName, toolArgs, (req as any).developerAuth);
         return reply.code(200).send({
           status: 'success',
           agent: {
@@ -341,7 +341,7 @@ export const developerGatewayRoutes: FastifyPluginAsync = async (app: FastifyIns
 
   // Model Context Protocol (MCP) JSON-RPC 2.0 Handler
   app.post<{ Body: McpJsonRpcRequest }>('/mcp', async (req, reply) => {
-    const response = await mcpServerEngine.handleJsonRpc(req.body || {});
+    const response = await mcpServerEngine.handleJsonRpc(req.body || {}, (req as any).developerAuth);
     return reply.code(200).send(response);
   });
 
@@ -536,7 +536,7 @@ export const developerGatewayRoutes: FastifyPluginAsync = async (app: FastifyIns
       const toolArgs = req.body || {};
 
       try {
-        const result = await mcpServerEngine.executeTool(toolName, toolArgs);
+        const result = await mcpServerEngine.executeTool(toolName, toolArgs, (req as any).developerAuth);
         return reply.code(200).send({
           status: 'success',
           tool: toolName,
