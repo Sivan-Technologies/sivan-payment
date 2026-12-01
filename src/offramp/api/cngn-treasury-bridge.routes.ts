@@ -9,6 +9,7 @@ import {
   type CngnUtilityCategory,
 } from '../service/cngn-treasury-bridge.service.js';
 import { cngnUtilitiesService, CELO_CNGN_MAINNET } from '../service/cngn-utilities.service.js';
+import { b2bMerchantService } from '../../business/service/b2b-merchant.service.js';
 
 function handleBridgeError(reply: FastifyReply, err: any) {
   if (err instanceof CngnBridgeError) {
@@ -183,8 +184,38 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
 
   app.get('/api/admin/cngn-bridge/partners', async (_request, reply) => {
     try {
-      const partners = await cngnTreasuryBridgeService.listPartnerProfiles();
-      return reply.send({ success: true, partners, total: partners.length });
+      const [partners, merchants, settings] = await Promise.all([
+        cngnTreasuryBridgeService.listPartnerProfiles(),
+        b2bMerchantService.listMerchants().catch(() => []),
+        cngnTreasuryBridgeService.getSettings(),
+      ]);
+      const profileByKey = new Map(partners.map((p) => [p.partnerKeyId, p]));
+      const registeredAgents = merchants.map((m: any) => {
+        const profile = profileByKey.get(m.id);
+        return {
+          partnerKeyId: m.id,
+          businessName: m.businessName || m.name || 'Partner',
+          email: m.email || '',
+          merchantStatus: m.status || 'active',
+          isLiveEnabled: Boolean(m.isLiveEnabled),
+          maskedKey: m.maskedKey || null,
+          kycTier: profile?.kycTier ?? 0,
+          partnerStatus: profile?.partnerStatus || 'pending',
+          approvedWallets: profile?.approvedWallets || [],
+          dailyCapNgn: profile?.dailyCapNgn ?? settings.defaultPartnerDailyCapNgn,
+          selfNullifierHash: profile?.selfNullifierHash || null,
+          approvedBy: profile?.approvedBy || null,
+          createdAt: m.createdAt,
+          updatedAt: profile?.updatedAt || m.updatedAt || m.createdAt,
+        };
+      });
+      return reply.send({
+        success: true,
+        partners,
+        registeredAgents,
+        total: partners.length,
+        totalRegistered: registeredAgents.length,
+      });
     } catch (err) {
       return handleBridgeError(reply, err);
     }
