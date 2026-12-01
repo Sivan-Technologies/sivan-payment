@@ -510,6 +510,7 @@ export class McpServerEngine {
           USDT: { address: '0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e', decimals: 6 },
           USDC: { address: '0xcebA9300f2b948710d2653dD7B07f33A8B32118C', decimals: 6 },
         };
+        const CELO_CNGN_ASSET = { address: '0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f', decimals: 6 };
         const sellDef = SELL_TOKENS[fromToken];
         if (!sellDef) {
           throw new Error('fromToken must be USDT or USDC.');
@@ -536,7 +537,7 @@ export class McpServerEngine {
           body: JSON.stringify({
             chainId,
             sellToken: sellDef.address,
-            buyToken: '0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f', // Celo cNGN (6 decimals)
+            buyToken: CELO_CNGN_ASSET.address,
             sellAmount: rawSellAmount,
             taker: takerAddress,
           }),
