@@ -606,7 +606,9 @@ export async function businessRoutes(app: FastifyInstance) {
       const [payoutRes, utilityRes] = await Promise.all([
         pool.query(
           `SELECT id, environment, merchant_tx_ref, celo_tx_hash, gross_ngn, unified_fee_ngn, net_payout_ngn,
-                  bank_name, account_number, account_name, status, dispatched_provider, created_at, completed_at
+                  bank_name, account_number, account_name, status, dispatched_provider,
+                  refund_status, refund_tx_hash, refund_amount_raw, refund_error, refunded_at,
+                  created_at, completed_at
            FROM cngn_treasury_payout_intents
            WHERE partner_key_id = $1
              AND ($2::text IS NULL OR environment = $2)
@@ -617,7 +619,9 @@ export async function businessRoutes(app: FastifyInstance) {
         pool.query(
           `SELECT id, environment, service_type, target_payload, verified_customer_name,
                   bill_amount_ngn, fee_ngn, total_cngn, status, celo_tx_hash,
-                  utility_receipt_ref, electricity_token, created_at, completed_at
+                  utility_receipt_ref, electricity_token,
+                  refund_status, refund_tx_hash, refund_amount_raw, refund_error, refunded_at,
+                  created_at, completed_at
            FROM cngn_utility_intents
            WHERE partner_key_id = $1
              AND ($2::text IS NULL OR environment = $2)
@@ -639,6 +643,11 @@ export async function businessRoutes(app: FastifyInstance) {
         targetLabel: `${r.bank_name || 'Bank'} . ${r.account_name} (${r.account_number})`,
         rail: r.dispatched_provider || null,
         status: String(r.status),
+        refundStatus: String(r.refund_status || 'NONE'),
+        refundTxHash: r.refund_tx_hash || null,
+        refundAmountRaw: r.refund_amount_raw != null ? String(r.refund_amount_raw) : null,
+        refundError: r.refund_error || null,
+        refundedAt: r.refunded_at ? new Date(r.refunded_at).toISOString() : null,
         createdAt: new Date(r.created_at).toISOString(),
         completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
       }));
@@ -660,6 +669,11 @@ export async function businessRoutes(app: FastifyInstance) {
           receiptRef: r.utility_receipt_ref || null,
           electricityToken: r.electricity_token || null,
           status: String(r.status),
+          refundStatus: String(r.refund_status || 'NONE'),
+          refundTxHash: r.refund_tx_hash || null,
+          refundAmountRaw: r.refund_amount_raw != null ? String(r.refund_amount_raw) : null,
+          refundError: r.refund_error || null,
+          refundedAt: r.refunded_at ? new Date(r.refunded_at).toISOString() : null,
           createdAt: new Date(r.created_at).toISOString(),
           completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
         };

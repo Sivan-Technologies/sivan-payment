@@ -182,6 +182,30 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
     }
   );
 
+  app.post<{ Params: { id: string } }>(
+    '/api/admin/cngn-bridge/intents/:id/refund',
+    async (request, reply) => {
+      try {
+        const intent = await cngnTreasuryBridgeService.refundFailedPayoutOnChain(request.params.id);
+        return reply.send({ success: true, intent });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/admin/cngn-bridge/utility-intents/:id/refund',
+    async (request, reply) => {
+      try {
+        const intent = await cngnUtilitiesService.refundFailedUtilityOnChain(request.params.id);
+        return reply.send({ success: true, intent });
+      } catch (err) {
+        return handleBridgeError(reply, err);
+      }
+    }
+  );
+
   app.get('/api/admin/cngn-bridge/partners', async (_request, reply) => {
     try {
       const [partners, merchants, settings] = await Promise.all([
