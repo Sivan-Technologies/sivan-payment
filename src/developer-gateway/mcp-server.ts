@@ -13,6 +13,9 @@ import type { WalletChain } from '../database/types.js';
 import { resolvePaystackBankAccount } from '../ngn/service/paystack-outbound-transfer.service.js';
 import { getChainAdapter } from '../wallets/chain-adapter-registry.js';
 import { getTextileFxQuote } from '../wallets/celo/textile-fx.service.js';
+import { cngnTreasuryBridgeService } from '../offramp/service/cngn-treasury-bridge.service.js';
+import { cngnUtilitiesService } from '../offramp/service/cngn-utilities.service.js';
+import type { DeveloperAuthContext } from './apiKeyAuth.js';
 
 export interface McpJsonRpcRequest {
   jsonrpc?: string;
@@ -36,7 +39,10 @@ export class McpServerEngine {
   /**
    * Main JSON-RPC 2.0 request dispatcher for the Model Context Protocol.
    */
-  public async handleJsonRpc(request: McpJsonRpcRequest): Promise<McpJsonRpcResponse> {
+  public async handleJsonRpc(
+    request: McpJsonRpcRequest,
+    authContext?: DeveloperAuthContext
+  ): Promise<McpJsonRpcResponse> {
     const id = request.id !== undefined ? request.id : null;
 
     try {
@@ -101,7 +107,7 @@ export class McpServerEngine {
           }
 
           try {
-            const executionResult = await this.executeTool(toolName, toolArgs);
+            const executionResult = await this.executeTool(toolName, toolArgs, authContext);
             return {
               jsonrpc: '2.0',
               id,
@@ -205,7 +211,11 @@ export class McpServerEngine {
   /**
    * Routes an MCP tool call to the corresponding Developer Gateway Service method.
    */
-  public async executeTool(name: string, args: Record<string, any>): Promise<any> {
+  public async executeTool(
+    name: string,
+    args: Record<string, any>,
+    authContext?: DeveloperAuthContext
+  ): Promise<any> {
     switch (name) {
       case 'sivan_create_payment_link': {
         const defaultNet = (await developerGatewayService.getDefaultNetwork()) as WalletChain;
@@ -397,6 +407,96 @@ export class McpServerEngine {
 
       case 'sivan_get_balance': {
         return await developerGatewayService.getProgrammaticBalance(args.userId);
+      }
+
+      case 'sivan_cngn_payout_intent': {
+        const action = String(args.action || 'create').toLowerCase();
+        const environment = authContext?.isLive ? 'live' : 'sandbox';
+        if (action === 'create') {
+          const intent = await cngnTreasuryBridgeService.createPayoutIntent({
+            environment,
+            partnerKeyId: authContext?.keyId,
+            agentId: args.agentId,
+            cngnAmount: Number(args.cngnAmount),
+            bankCode: args.bankCode,
+            bankName: args.bankName,
+            accountNumber: String(args.accountNumber || ''),
+            senderWallet: args.senderWallet,
+          });
+          return { status: 'ok', intent };
+        }
+        if (action === 'confirm') {
+          const intentId = String(args.intentId || '');
+          const existing = await cngnTreasuryBridgeService.getIntent(intentId);
+          if (!existing) throw new Error('cNGN payout intent not found.');
+          if (existing.partnerKeyId && authContext?.keyId && existing.partnerKeyId !== authContext.keyId) {
+            throw new Error('This payout intent belongs to another partner key.');
+          }
+          const updated = await cngnTreasuryBridgeService.confirmIntentWithTxHash(
+            intentId,
+            String(args.celoTxHash || '')
+          );
+          return { status: 'ok', intent: updated };
+        }
+        if (action === 'status') {
+          const intent = await cngnTreasuryBridgeService.getIntent(String(args.intentId || ''));
+          if (!intent) throw new Error('cNGN payout intent not found.');
+          if (intent.partnerKeyId && authContext?.keyId && intent.partnerKeyId !== authContext.keyId) {
+            throw new Error('This payout intent belongs to another partner key.');
+          }
+          return { status: 'ok', intent };
+        }
+        throw new Error(`Unsupported action for sivan_cngn_payout_intent: ${action}`);
+      }
+
+      case 'sivan_cngn_utility_intent': {
+        const action = String(args.action || 'create').toLowerCase();
+        const environment = authContext?.isLive ? 'live' : 'sandbox';
+        if (action === 'create') {
+          const intent = await cngnUtilitiesService.createUtilityIntent({
+            environment,
+            partnerKeyId: authContext?.keyId,
+            userId: authContext?.keyId || args.agentId,
+            agentId: args.agentId,
+            serviceType: args.serviceType,
+            amountNgn: Number(args.amountNgn),
+            targetPayload: {
+              phoneNumber: args.phoneNumber,
+              network: args.network,
+              planId: args.planId,
+              planCode: args.planCode,
+              meterNumber: args.meterNumber,
+              disco: args.disco,
+              meterType: args.meterType,
+              smartcardNumber: args.smartcardNumber,
+              provider: args.provider,
+              customerId: args.customerId,
+            },
+          });
+          return { status: 'ok', intent };
+        }
+        if (action === 'confirm') {
+          const intentId = String(args.intentId || '');
+          const existing = await cngnUtilitiesService.getUtilityIntent(intentId);
+          if (!existing) throw new Error('cNGN utility intent not found.');
+          if (existing.partnerKeyId && authContext?.keyId && existing.partnerKeyId !== authContext.keyId) {
+            throw new Error('This utility intent belongs to another partner key.');
+          }
+          const updated = await cngnUtilitiesService.confirmUtilityIntent(
+            intentId,
+            String(args.celoTxHash || '')
+          );
+          return { status: 'ok', intent: updated };
+        }
+        if (action === 'status') {
+          const intent = await cngnUtilitiesService.getUtilityIntent(String(args.intentId || ''));
+          if (!intent) throw new Error('cNGN utility intent not found.');
+          if (intent.partnerKeyId && authContext?.keyId && intent.partnerKeyId !== authContext.keyId) {
+            throw new Error('This utility intent belongs to another partner key.');
+          }
+          return { status: 'ok', intent };
+        }
+        throw new Error(`Unsupported action for sivan_cngn_utility_intent: ${action}`);
       }
 
       default:

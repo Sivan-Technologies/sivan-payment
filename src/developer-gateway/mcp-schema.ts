@@ -218,4 +218,140 @@ export const SIVAN_MCP_TOOLS: McpToolDefinition[] = [
       openWorldHint: true,
     },
   },
+  {
+    name: 'sivan_cngn_payout_intent',
+    description:
+      'Creates, confirms, or checks a Celo Mainnet cNGN-to-NGN Nigerian bank payout intent (NIBSS / NIP, typically under 1 to 2 minutes). Requires verified Celo cNGN transfer and enforces atomic replay protection.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['create', 'confirm', 'status'],
+          description: 'Lifecycle action: create a new payout intent, confirm with celoTxHash, or check status.',
+        },
+        intentId: {
+          type: 'string',
+          description: 'Existing payout intent ID (required for confirm and status).',
+        },
+        cngnAmount: {
+          type: 'number',
+          description: 'Amount in cNGN (1:1 NGN parity, required for create).',
+        },
+        bankName: {
+          type: 'string',
+          description: 'Destination Nigerian bank name (e.g. OPay, GTBank, Access Bank).',
+        },
+        bankCode: {
+          type: 'string',
+          description: 'Optional destination Nigerian bank code if bankName is omitted.',
+        },
+        accountNumber: {
+          type: 'string',
+          description: '10-digit destination Nigerian NUBAN account number (required for create).',
+        },
+        senderWallet: {
+          type: 'string',
+          description: 'Optional Celo Mainnet sender wallet address.',
+        },
+        celoTxHash: {
+          type: 'string',
+          description: 'Confirmed Celo Mainnet cNGN transfer transaction hash (required for confirm).',
+        },
+        agentId: {
+          type: 'string',
+          description: 'Optional AI agent identifier.',
+        },
+      },
+      required: ['action'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'sivan_cngn_utility_intent',
+    description:
+      'Creates, confirms, or checks a Celo Mainnet cNGN utility bill payment intent (airtime, data, electricity, cable, betting) at 1:1 NGN parity. Airtime/Data min 100 cNGN (0 fee); Electricity/Cable/Betting min 1,000 cNGN (100 NGN fee).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['create', 'confirm', 'status'],
+          description: 'Lifecycle action: create a utility intent, confirm with celoTxHash, or check status.',
+        },
+        intentId: {
+          type: 'string',
+          description: 'Existing utility intent ID (required for confirm and status).',
+        },
+        serviceType: {
+          type: 'string',
+          enum: ['airtime', 'data', 'electricity', 'cable', 'betting'],
+          description: 'Utility category (required for create).',
+        },
+        amountNgn: {
+          type: 'number',
+          description: 'Bill amount in NGN/cNGN (required for create).',
+        },
+        phoneNumber: {
+          type: 'string',
+          description: 'Nigerian phone number (for airtime/data).',
+        },
+        network: {
+          type: 'string',
+          description: 'Mobile network: MTN, Airtel, Glo, or 9mobile (for airtime/data).',
+        },
+        planId: {
+          type: 'string',
+          description: 'Data plan ID (for data).',
+        },
+        meterNumber: {
+          type: 'string',
+          description: 'Electricity meter number (for electricity).',
+        },
+        disco: {
+          type: 'string',
+          description: 'Electricity DisCo code, e.g. IKEDC, EKEDC (for electricity).',
+        },
+        meterType: {
+          type: 'string',
+          enum: ['prepaid', 'postpaid'],
+          description: 'Electricity meter type.',
+        },
+        smartcardNumber: {
+          type: 'string',
+          description: 'Cable TV smartcard / IUC number (for cable).',
+        },
+        provider: {
+          type: 'string',
+          description: 'Cable TV or Betting provider (e.g. DStv, GOtv, SportyBet).',
+        },
+        planCode: {
+          type: 'string',
+          description: 'Cable TV bouquet/plan code (for cable).',
+        },
+        customerId: {
+          type: 'string',
+          description: 'Betting account customer ID (for betting).',
+        },
+        celoTxHash: {
+          type: 'string',
+          description: 'Confirmed Celo Mainnet cNGN transfer transaction hash (required for confirm).',
+        },
+        agentId: {
+          type: 'string',
+          description: 'Optional AI agent identifier.',
+        },
+      },
+      required: ['action'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: true,
+    },
+  },
 ];
