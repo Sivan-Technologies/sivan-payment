@@ -229,10 +229,11 @@ export class CngnUtilitiesService {
         throw new CngnBridgeError(400, 'INVALID_ELECTRICITY_TARGET', 'meterNumber and disco are required.');
       }
       const res = await executeElectricityInquiry({
-        disco,
+        userId: 'cngn-preflight',
+        disco: disco.toLowerCase() as any,
         meterNumber,
         meterType,
-      } as any);
+      });
       return { customerName: (res as any)?.customerName || (res as any)?.name || undefined };
     }
 
@@ -256,9 +257,9 @@ export class CngnUtilitiesService {
         throw new CngnBridgeError(400, 'INVALID_BETTING_TARGET', 'customerId and provider are required.');
       }
       const res = await executeBettingInquiry({
-        provider,
+        providerId: provider,
         customerId,
-      } as any);
+      });
       return { customerName: (res as any)?.customerName || (res as any)?.name || undefined };
     }
 
@@ -463,54 +464,61 @@ export class CngnUtilitiesService {
       return this.deps.fulfillUtility(intent);
     }
     const p = intent.targetPayload || {};
+    const rawOp = String(p.operator || p.network || '').trim().toLowerCase();
+    const operator = (['mtn', 'airtel', 'glo', '9mobile'].includes(rawOp) ? rawOp : undefined) as any;
     let receipt: any;
     if (intent.serviceType === 'airtime') {
       receipt = await executeAirtimePurchase({
         userId: intent.userId,
-        phoneNumber: String(p.phoneNumber || p.phone || ''),
-        network: String(p.network || ''),
-        amount: intent.billAmountNgn,
+        phone: String(p.phoneNumber || p.phone || ''),
+        operator,
+        amountNgn: intent.billAmountNgn,
         idempotencyKey: intent.id,
-      } as any);
+        channel: 'cngn_agent',
+      });
     } else if (intent.serviceType === 'data') {
       receipt = await executeDataPurchase({
         userId: intent.userId,
-        phoneNumber: String(p.phoneNumber || p.phone || ''),
-        network: String(p.network || ''),
-        planId: String(p.planId || p.planCode || ''),
-        amount: intent.billAmountNgn,
+        phone: String(p.phoneNumber || p.phone || ''),
+        operator,
+        planCode: String(p.planCode || p.planId || ''),
+        amountNgn: intent.billAmountNgn,
         idempotencyKey: intent.id,
-      } as any);
+        channel: 'cngn_agent',
+      });
     } else if (intent.serviceType === 'electricity') {
       receipt = await executeElectricityPayment({
         userId: intent.userId,
-        disco: String(p.disco || p.provider || ''),
+        disco: String(p.disco || p.provider || '').toLowerCase() as any,
         meterNumber: String(p.meterNumber || p.customerId || ''),
-        meterType: String(p.meterType || 'prepaid'),
-        amount: intent.billAmountNgn,
+        meterType: (String(p.meterType || 'prepaid').toLowerCase() === 'postpaid' ? 'postpaid' : 'prepaid'),
+        amountNgn: intent.billAmountNgn,
+        customerName: intent.verifiedCustomerName || undefined,
         idempotencyKey: intent.id,
-      } as any);
+        channel: 'cngn_agent',
+      });
     } else if (intent.serviceType === 'cable') {
       receipt = await executeCableTvPayment({
         userId: intent.userId,
         cableTvType: String(p.provider || p.cableTvType || ''),
         customerId: String(p.smartcardNumber || p.customerId || ''),
-        planCode: String(p.planCode || p.planId || ''),
-        amount: intent.billAmountNgn,
+        amountNgn: intent.billAmountNgn,
         idempotencyKey: intent.id,
-      } as any);
+        channel: 'cngn_agent',
+      });
     } else {
       receipt = await executeBettingPayment({
         userId: intent.userId,
-        provider: String(p.provider || p.bettingProvider || ''),
+        providerId: String(p.providerId || p.provider || p.bettingProvider || ''),
         customerId: String(p.customerId || ''),
-        amount: intent.billAmountNgn,
+        amountNgn: intent.billAmountNgn,
         idempotencyKey: intent.id,
-      } as any);
+        channel: 'cngn_agent',
+      });
     }
 
     return {
-      receiptRef: String(receipt?.reference || receipt?.id || intent.id),
+      receiptRef: String(receipt?.reference || receipt?.providerRef || receipt?.id || intent.id),
       token: receipt?.token || receipt?.electricityToken || undefined,
     };
   }
