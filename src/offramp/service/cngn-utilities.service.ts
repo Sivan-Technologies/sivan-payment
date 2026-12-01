@@ -4,15 +4,12 @@ import { db } from '../../database/json-database.js';
 import { CELO_CNGN_MAINNET, CELO_CNGN_DECIMALS } from '../../wallets/celo/celo-rpc.js';
 import { fraudClient, type FraudEvaluationResult } from '../../security/fraud-client.js';
 import { createBalanceLedgerEntry } from '../../balances/balance.service.js';
+import { executeForService } from '../../ngn/provider/utility-registry.js';
+import { detectTelcoOperator, normalizeDomesticPhone } from '../../ngn/types/utilityTypes.js';
 import {
-  executeAirtimePurchase,
-  executeDataPurchase,
   executeElectricityInquiry,
-  executeElectricityPayment,
   executeCableTvInquiry,
-  executeCableTvPayment,
   executeBettingInquiry,
-  executeBettingPayment,
 } from '../../ngn/service/sivanUtilityService.js';
 import {
   cngnTreasuryBridgeService,
@@ -465,62 +462,92 @@ export class CngnUtilitiesService {
     }
     const p = intent.targetPayload || {};
     const rawOp = String(p.operator || p.network || '').trim().toLowerCase();
-    const operator = (['mtn', 'airtel', 'glo', '9mobile'].includes(rawOp) ? rawOp : undefined) as any;
-    let receipt: any;
+    const explicitOp = (['mtn', 'airtel', 'glo', '9mobile'].includes(rawOp) ? rawOp : undefined) as any;
+
     if (intent.serviceType === 'airtime') {
-      receipt = await executeAirtimePurchase({
-        userId: intent.userId,
-        phone: String(p.phoneNumber || p.phone || ''),
-        operator,
-        amountNgn: intent.billAmountNgn,
-        idempotencyKey: intent.id,
-        channel: 'cngn_agent',
-      });
-    } else if (intent.serviceType === 'data') {
-      receipt = await executeDataPurchase({
-        userId: intent.userId,
-        phone: String(p.phoneNumber || p.phone || ''),
-        operator,
-        planCode: String(p.planCode || p.planId || ''),
-        amountNgn: intent.billAmountNgn,
-        idempotencyKey: intent.id,
-        channel: 'cngn_agent',
-      });
-    } else if (intent.serviceType === 'electricity') {
-      receipt = await executeElectricityPayment({
-        userId: intent.userId,
-        disco: String(p.disco || p.provider || '').toLowerCase() as any,
-        meterNumber: String(p.meterNumber || p.customerId || ''),
-        meterType: (String(p.meterType || 'prepaid').toLowerCase() === 'postpaid' ? 'postpaid' : 'prepaid'),
-        amountNgn: intent.billAmountNgn,
-        customerName: intent.verifiedCustomerName || undefined,
-        idempotencyKey: intent.id,
-        channel: 'cngn_agent',
-      });
-    } else if (intent.serviceType === 'cable') {
-      receipt = await executeCableTvPayment({
-        userId: intent.userId,
-        cableTvType: String(p.provider || p.cableTvType || ''),
-        customerId: String(p.smartcardNumber || p.customerId || ''),
-        amountNgn: intent.billAmountNgn,
-        idempotencyKey: intent.id,
-        channel: 'cngn_agent',
-      });
-    } else {
-      receipt = await executeBettingPayment({
-        userId: intent.userId,
-        providerId: String(p.providerId || p.provider || p.bettingProvider || ''),
-        customerId: String(p.customerId || ''),
-        amountNgn: intent.billAmountNgn,
-        idempotencyKey: intent.id,
-        channel: 'cngn_agent',
-      });
+      const phone = normalizeDomesticPhone(String(p.phoneNumber || p.phone || ''));
+      const operator = explicitOp || detectTelcoOperator(phone);
+      if (!operator) throw new CngnBridgeError(400, 'INVALID_NETWORK', 'Could not detect mobile network operator.');
+      const { result } = await executeForService(
+        'airtime',
+        'purchaseAirtime',
+        (provider) => provider.purchaseAirtime(phone, intent.billAmountNgn, operator, intent.id),
+        { costNgn: intent.billAmountNgn }
+      );
+      if (result.status === 'failed') {
+        throw new Error(result.message || 'Airtime provider failed.');
+      }
+      return { receiptRef: String(result.reference || intent.id) };
     }
 
-    return {
-      receiptRef: String(receipt?.reference || receipt?.providerRef || receipt?.id || intent.id),
-      token: receipt?.token || receipt?.electricityToken || undefined,
-    };
+    if (intent.serviceType === 'data') {
+      const phone = normalizeDomesticPhone(String(p.phoneNumber || p.phone || ''));
+      const operator = explicitOp || detectTelcoOperator(phone);
+      if (!operator) throw new CngnBridgeError(400, 'INVALID_NETWORK', 'Could not detect mobile network operator.');
+      const planCode = String(p.planCode || p.planId || '');
+      const { result } = await executeForService(
+        'data',
+        'purchaseDataBundle',
+        (provider) => provider.purchaseDataBundle(phone, planCode, intent.billAmountNgn, operator, intent.id),
+        { costNgn: intent.billAmountNgn }
+      );
+      if (result.status === 'failed') {
+        throw new Error(result.message || 'Data bundle provider failed.');
+      }
+      return { receiptRef: String(result.reference || intent.id) };
+    }
+
+    if (intent.serviceType === 'electricity') {
+      const disco = String(p.disco || p.provider || '').toLowerCase() as any;
+      const meterNumber = String(p.meterNumber || p.customerId || '');
+      const meterType = String(p.meterType || 'prepaid').toLowerCase() === 'postpaid' ? 'postpaid' : 'prepaid';
+      const { result } = await executeForService(
+        'electricity',
+        'payElectricityBill',
+        (provider) =>
+          provider.payElectricityBill(
+            meterNumber,
+            disco,
+            meterType,
+            intent.billAmountNgn,
+            intent.verifiedCustomerName || undefined,
+            intent.id
+          ),
+        { costNgn: intent.billAmountNgn }
+      );
+      if (result.status === 'failed') {
+        throw new Error(result.message || 'Electricity provider failed.');
+      }
+      return { receiptRef: String(result.reference || intent.id), token: result.token };
+    }
+
+    if (intent.serviceType === 'cable') {
+      const cableTvType = String(p.provider || p.cableTvType || '');
+      const customerId = String(p.smartcardNumber || p.customerId || '');
+      const { result } = await executeForService(
+        'cable_tv',
+        'payCableTv',
+        (provider) => provider.payCableTv(cableTvType, customerId, intent.billAmountNgn, undefined, intent.id),
+        { costNgn: intent.billAmountNgn }
+      );
+      if (result.status === 'failed') {
+        throw new Error(result.message || 'Cable TV provider failed.');
+      }
+      return { receiptRef: String(result.reference || intent.id) };
+    }
+
+    const providerId = String(p.providerId || p.provider || p.bettingProvider || '');
+    const customerId = String(p.customerId || '');
+    const { result } = await executeForService(
+      'betting',
+      'fundBettingWallet',
+      (provider) => provider.fundBettingWallet(providerId, customerId, intent.billAmountNgn, undefined, undefined, intent.id),
+      { costNgn: intent.billAmountNgn }
+    );
+    if (result.status === 'failed') {
+      throw new Error(result.message || 'Betting provider failed.');
+    }
+    return { receiptRef: String(result.reference || intent.id) };
   }
 
   public async confirmUtilityIntent(intentId: string, celoTxHash: string): Promise<CngnUtilityIntentRecord> {
@@ -607,34 +634,17 @@ export class CngnUtilitiesService {
       }
     }
 
-    // Safe Credit-Then-Fulfill: credit billAmountNgn to caller's internal Sivan NGN balance first
-    if (this.deps.creditUserNgn) {
-      await this.deps.creditUserNgn({
-        userId: intent.userId,
-        amountNgn: intent.billAmountNgn,
-        intentId: intent.id,
-        serviceType: intent.serviceType,
-      });
-    } else {
-      await createBalanceLedgerEntry(
-        {
-          userId: intent.userId,
-          asset: 'ngn',
-          amount: intent.billAmountNgn.toFixed(2),
-          kind: 'credit_available',
-          status: 'available',
-          sourceType: 'cngn_utility_funding',
-          sourceId: intent.id,
-          transferId: `cngn_util_${intent.id}`,
-          description: `Celo cNGN Utility Funding (${intent.serviceType.toUpperCase()})`,
-        },
-        { actorType: 'system', actorId: 'cngn-utilities' }
-      );
-    }
-
-    // Execute utility fulfillment via existing sivanUtilityService
+    // Execute utility fulfillment directly via UtilityProviderRegistry (Nomba / 9PSB / VTpass failover)
     try {
       const fulfillment = await this.executeLiveUtilityFulfillment(intent);
+      if (this.deps.creditUserNgn) {
+        await this.deps.creditUserNgn({
+          userId: intent.userId,
+          amountNgn: intent.billAmountNgn,
+          intentId: intent.id,
+          serviceType: intent.serviceType,
+        });
+      }
       if (!pool) {
         const mem = this.memoryIntents.get(intent.id)!;
         mem.status = 'COMPLETED';
@@ -651,6 +661,30 @@ export class CngnUtilitiesService {
       );
       return (await this.getUtilityIntent(intent.id))!;
     } catch (err: any) {
+      // If provider rejects/times out, credit billAmountNgn safely to NGN ledger (never lost)
+      if (this.deps.creditUserNgn) {
+        await this.deps.creditUserNgn({
+          userId: intent.userId,
+          amountNgn: intent.billAmountNgn,
+          intentId: intent.id,
+          serviceType: intent.serviceType,
+        });
+      } else {
+        await createBalanceLedgerEntry(
+          {
+            userId: intent.userId,
+            asset: 'ngn',
+            amount: intent.billAmountNgn.toFixed(2),
+            kind: 'credit_available',
+            status: 'available',
+            sourceType: 'cngn_utility_refund',
+            sourceId: intent.id,
+            transferId: `cngn_util_refund_${intent.id}`,
+            description: `Celo cNGN Utility Refund (${intent.serviceType.toUpperCase()})`,
+          },
+          { actorType: 'system', actorId: 'cngn-utilities' }
+        ).catch(() => {});
+      }
       const reason = err?.message || 'Utility provider rejected request; billAmountNgn remains credited in Sivan NGN balance.';
       if (!pool) {
         const mem = this.memoryIntents.get(intent.id)!;
