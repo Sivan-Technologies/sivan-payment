@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { developerKeysService, IssueDeveloperKeyInput } from './developer-keys.service.js';
+import { SIVAN_MCP_TOOLS } from './mcp-schema.js';
+import { mcpControlsService } from './mcp-controls.service.js';
 import {
   checkAgentHumanProof,
   CANONICAL_SELF_REGISTRY_CELO,
@@ -153,5 +155,60 @@ export async function developerKeysRoutes(app: FastifyInstance) {
       universalLink,
       qrData: universalLink,
     };
+  });
+
+  // Admin get MCP server inventory & chain/tool toggles
+  app.get('/api/admin/mcp/controls', async () => {
+    const controls = await mcpControlsService.getControls();
+    return {
+      success: true,
+      controls,
+      server: {
+        name: 'sivan-mcp-server',
+        version: '1.0.0',
+        protocolVersion: '2024-11-05',
+        endpoints: {
+          rpc: '/mcp',
+          sse: '/mcp',
+        },
+      },
+      tools: SIVAN_MCP_TOOLS.map((t) => ({
+        name: t.name,
+        description: t.description,
+        readOnlyHint: Boolean(t.annotations?.readOnlyHint),
+        destructiveHint: Boolean(t.annotations?.destructiveHint),
+        enabled: mcpControlsService.isToolEnabled(controls, t.name),
+      })),
+      resources: [
+        {
+          uri: 'sivan://networks/supported',
+          name: 'Supported Settlement Networks',
+          description: 'List of active blockchain networks, gas models, and token contracts.',
+        },
+        {
+          uri: 'sivan://fees/schedule',
+          name: 'Fee Schedule and Gas Sponsorship',
+          description: 'Platform fee breakdown and zero-gas fee bump vault status.',
+        },
+      ],
+      prompts: [
+        {
+          name: 'hire_freelancer_with_deadline',
+          description: 'Guided prompt for AI agents initiating a milestone-backed Service Agreement.',
+        },
+      ],
+    };
+  });
+
+  // Admin update MCP chain toggles, default network, or disabled tools
+  app.put('/api/admin/mcp/controls', async (request) => {
+    const body = (request.body as {
+      defaultNetwork?: string;
+      chains?: Array<{ chain: string; enabled: boolean }>;
+      disabledTools?: string[];
+    }) || {};
+    const actor = (request as any).adminActor?.email || (request as any).adminActor?.role || 'superadmin';
+    const controls = await mcpControlsService.updateControls(body, actor);
+    return { success: true, controls };
   });
 }

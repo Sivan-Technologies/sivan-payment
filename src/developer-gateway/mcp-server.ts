@@ -16,6 +16,7 @@ import { getTextileFxQuote } from '../wallets/celo/textile-fx.service.js';
 import { cngnTreasuryBridgeService } from '../offramp/service/cngn-treasury-bridge.service.js';
 import { cngnUtilitiesService } from '../offramp/service/cngn-utilities.service.js';
 import { db } from '../database/json-database.js';
+import { mcpControlsService } from './mcp-controls.service.js';
 import type { DeveloperAuthContext } from './apiKeyAuth.js';
 
 export interface McpJsonRpcRequest {
@@ -85,11 +86,32 @@ export class McpServerEngine {
 
         // --- 2. Tool Discovery ---
         case 'tools/list': {
+          const mcpControls = await mcpControlsService.getControls();
+          const enabledChains = mcpControls.chains.filter((c) => c.enabled).map((c) => c.chain);
+          const filteredTools = SIVAN_MCP_TOOLS
+            .filter((t) => mcpControlsService.isToolEnabled(mcpControls, t.name))
+            .map((t) => {
+              const netProp = (t.inputSchema as any)?.properties?.network;
+              if (!netProp || !Array.isArray(netProp.enum)) return t;
+              return {
+                ...t,
+                inputSchema: {
+                  ...t.inputSchema,
+                  properties: {
+                    ...t.inputSchema.properties,
+                    network: {
+                      ...netProp,
+                      enum: enabledChains,
+                    },
+                  },
+                },
+              };
+            });
           return {
             jsonrpc: '2.0',
             id,
             result: {
-              tools: SIVAN_MCP_TOOLS,
+              tools: filteredTools,
             },
           };
         }
@@ -217,10 +239,41 @@ export class McpServerEngine {
     args: Record<string, any>,
     authContext?: DeveloperAuthContext
   ): Promise<any> {
+    const mcpControls = await mcpControlsService.getControls();
+    if (!mcpControlsService.isToolEnabled(mcpControls, name)) {
+      throw new Error(`Tool ${name} is currently disabled by Sivan Admin MCP controls.`);
+    }
+
+    const CELO_ONLY_TOOLS = new Set([
+      'sivan_fiat_bank_cashout',
+      'sivan_swap_to_cngn_quote',
+      'sivan_swap_to_cngn_submit',
+      'sivan_cngn_payout_intent',
+      'sivan_cngn_utility_intent',
+      'sivan_list_cngn_intents',
+    ]);
+    if (CELO_ONLY_TOOLS.has(name) && !mcpControlsService.isChainEnabled(mcpControls, 'celo')) {
+      throw new Error('Celo network is currently disabled on Sivan MCP.');
+    }
+    if (args?.network && !mcpControlsService.isChainEnabled(mcpControls, String(args.network))) {
+      throw new Error(`Network ${String(args.network)} is currently disabled on Sivan MCP.`);
+    }
+
+    const resolveEnabledNetwork = (): WalletChain => {
+      if (args?.network) return String(args.network).toLowerCase() as WalletChain;
+      if (mcpControlsService.isChainEnabled(mcpControls, mcpControls.defaultNetwork)) {
+        return mcpControls.defaultNetwork as WalletChain;
+      }
+      const firstEnabled = mcpControls.chains.find((c) => c.enabled);
+      if (!firstEnabled) {
+        throw new Error('All blockchain networks are currently disabled on Sivan MCP.');
+      }
+      return firstEnabled.chain as WalletChain;
+    };
+
     switch (name) {
       case 'sivan_create_payment_link': {
-        const defaultNet = (await developerGatewayService.getDefaultNetwork()) as WalletChain;
-        const network: WalletChain = args.network || defaultNet;
+        const network: WalletChain = resolveEnabledNetwork();
         const rawAsset = String(args.currency || 'USDC').toUpperCase();
         const asset = (rawAsset === 'USDT' ? 'USDT' : rawAsset === 'CELO' ? 'CELO' : 'USDC');
         const recipient = String(args.recipientIdentifier || args.destinationAddress || 'recipient');
@@ -243,8 +296,7 @@ export class McpServerEngine {
       }
 
       case 'sivan_initiate_service_agreement': {
-        const defaultNet = (await developerGatewayService.getDefaultNetwork()) as WalletChain;
-        const network: WalletChain = args.network || defaultNet;
+        const network: WalletChain = resolveEnabledNetwork();
         const rawCurrency = String(args.currency || 'USDC').toUpperCase();
         const currency = (rawCurrency === 'USDT' ? 'USDT' : rawCurrency === 'CELO' ? 'CELO' : 'USDC') as 'USDC' | 'USDT' | 'CELO';
         try {
