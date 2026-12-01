@@ -15,6 +15,7 @@ import { getChainAdapter } from '../wallets/chain-adapter-registry.js';
 import { getTextileFxQuote } from '../wallets/celo/textile-fx.service.js';
 import { cngnTreasuryBridgeService } from '../offramp/service/cngn-treasury-bridge.service.js';
 import { cngnUtilitiesService } from '../offramp/service/cngn-utilities.service.js';
+import { db } from '../database/json-database.js';
 import type { DeveloperAuthContext } from './apiKeyAuth.js';
 
 export interface McpJsonRpcRequest {
@@ -497,6 +498,165 @@ export class McpServerEngine {
           return { status: 'ok', intent };
         }
         throw new Error(`Unsupported action for sivan_cngn_utility_intent: ${action}`);
+      }
+
+      case 'sivan_swap_to_cngn_quote': {
+        const fromToken = String(args.fromToken || '').toUpperCase();
+        const amount = Number(args.amount);
+        const takerAddress = String(args.takerAddress || '').trim();
+        const chainId = Number(args.chainId || 42220);
+
+        const SELL_TOKENS: Record<string, { address: string; decimals: number }> = {
+          USDT: { address: '0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e', decimals: 6 },
+          USDC: { address: '0xcebA9300f2b948710d2653dD7B07f33A8B32118C', decimals: 6 },
+        };
+        const sellDef = SELL_TOKENS[fromToken];
+        if (!sellDef) {
+          throw new Error('fromToken must be USDT or USDC.');
+        }
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new Error('amount must be a positive number.');
+        }
+        if (!takerAddress.startsWith('0x') || takerAddress.length !== 42) {
+          throw new Error('Valid 0x Celo takerAddress is required.');
+        }
+
+        const apiKey = (process.env.TEXTILE_CREDIT_API_KEY || '').trim();
+        if (!apiKey) {
+          throw new Error('Textile FX is not configured on this environment.');
+        }
+
+        const rawSellAmount = BigInt(Math.round(amount * 10 ** sellDef.decimals)).toString();
+        const textileRes = await fetch('https://api.textilecredit.com/v2/rfq/request', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            chainId,
+            sellToken: sellDef.address,
+            buyToken: '0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f', // Celo cNGN (6 decimals)
+            sellAmount: rawSellAmount,
+            taker: takerAddress,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+
+        const data: any = await textileRes.json();
+        if (!textileRes.ok || !data?.data?.transactions?.swap) {
+          throw new Error(
+            data?.error?.message || 'Textile market makers could not quote this USDT/USDC to cNGN swap.'
+          );
+        }
+
+        const q = data.data.quote;
+        const outputCngn = Number(q.buyAmount) / 1e6;
+
+        return {
+          status: 'QUOTE_READY',
+          rfqId: data.data.rfqId,
+          quote: {
+            fromToken,
+            toToken: 'cNGN',
+            inputAmount: amount,
+            outputAmount: outputCngn,
+            rate: outputCngn / amount,
+            reactor: q.reactor || '0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3',
+            expiresAt: q.expiresAt,
+          },
+          transactions: data.data.transactions,
+          nextSteps: [
+            '1. Approve quote.reactor for the sell token amount (never send a bare ERC-20 transfer to LimitOrderReactor).',
+            '2. Sign and broadcast transactions.swap from takerAddress on Celo Mainnet.',
+            '3. Call sivan_swap_to_cngn_submit with rfqId and txHash before quote.expiresAt.',
+            '4. Use the resulting cNGN with sivan_cngn_payout_intent or sivan_cngn_utility_intent.',
+          ],
+        };
+      }
+
+      case 'sivan_swap_to_cngn_submit': {
+        const rfqId = String(args.rfqId || '').trim();
+        const txHash = String(args.txHash || '').trim();
+        if (!rfqId || !txHash) {
+          throw new Error('rfqId and txHash are required.');
+        }
+
+        const apiKey = (process.env.TEXTILE_CREDIT_API_KEY || '').trim();
+        if (!apiKey) {
+          throw new Error('Textile FX is not configured on this environment.');
+        }
+
+        const textileRes = await fetch(`https://api.textilecredit.com/v2/rfq/${encodeURIComponent(rfqId)}/submit`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({ txHash }),
+          signal: AbortSignal.timeout(10000),
+        });
+
+        const data: any = await textileRes.json().catch(() => ({}));
+        if (!textileRes.ok) {
+          throw new Error(data?.error?.message || `Textile RFQ submit failed (${textileRes.status}).`);
+        }
+
+        return {
+          status: 'SUBMITTED',
+          rfqId,
+          txHash,
+          textile: data?.data || data,
+        };
+      }
+
+      case 'sivan_list_cngn_intents': {
+        if (!authContext?.keyId) {
+          throw new Error('Partner API key authentication is required to list cNGN intents.');
+        }
+        const environment = authContext.isLive ? 'live' : 'sandbox';
+        const limit = Math.min(Math.max(Number(args.limit || 20) || 20, 1), 50);
+
+        await Promise.all([
+          cngnTreasuryBridgeService.ensureSchema(),
+          cngnUtilitiesService.ensureSchema(),
+        ]);
+
+        const pool = (db as any).getPool?.();
+        if (!pool) {
+          return {
+            status: 'ok',
+            environment,
+            payoutIntents: [],
+            utilityIntents: [],
+          };
+        }
+
+        const [payoutRes, utilityRes] = await Promise.all([
+          pool.query(
+            `SELECT id, merchant_tx_ref, environment, gross_ngn, unified_fee_ngn, net_payout_ngn, bank_name, account_number, account_name, status, celo_tx_hash, created_at, completed_at
+             FROM cngn_treasury_payout_intents
+             WHERE partner_key_id = $1 AND environment = $2
+             ORDER BY created_at DESC
+             LIMIT $3`,
+            [authContext.keyId, environment, limit]
+          ),
+          pool.query(
+            `SELECT id, environment, service_type, target_payload, bill_amount_ngn, fee_ngn, total_cngn, status, celo_tx_hash, utility_receipt_ref, electricity_token, created_at, completed_at
+             FROM cngn_utility_intents
+             WHERE partner_key_id = $1 AND environment = $2
+             ORDER BY created_at DESC
+             LIMIT $3`,
+            [authContext.keyId, environment, limit]
+          ),
+        ]);
+
+        return {
+          status: 'ok',
+          environment,
+          payoutIntents: payoutRes.rows,
+          utilityIntents: utilityRes.rows,
+        };
       }
 
       default:

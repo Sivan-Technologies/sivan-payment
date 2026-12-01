@@ -354,4 +354,80 @@ export const SIVAN_MCP_TOOLS: McpToolDefinition[] = [
       openWorldHint: true,
     },
   },
+  {
+    name: 'sivan_swap_to_cngn_quote',
+    description:
+      'Requests a firm Textile FX RFQ quote on Celo Mainnet to swap official USDT or USDC into cNGN before creating a cNGN bank payout or utility bill intent.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fromToken: {
+          type: 'string',
+          enum: ['USDT', 'USDC'],
+          description: 'Official source stablecoin on Celo (USDT or USDC).',
+        },
+        amount: {
+          type: 'number',
+          description: 'Input amount of USDT or USDC to swap into cNGN.',
+        },
+        takerAddress: {
+          type: 'string',
+          description: '0x Celo wallet address of the agent signing the swap.',
+        },
+        chainId: {
+          type: 'number',
+          description: 'EVM chain ID (defaults to 42220 for Celo Mainnet).',
+        },
+      },
+      required: ['fromToken', 'amount', 'takerAddress'],
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'sivan_swap_to_cngn_submit',
+    description:
+      'Submits a broadcasted Celo swap transaction hash to Textile RFQ to finalize settlement of USDT/USDC into cNGN.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        rfqId: {
+          type: 'string',
+          description: 'Textile RFQ ID returned by sivan_swap_to_cngn_quote.',
+        },
+        txHash: {
+          type: 'string',
+          description: 'Broadcasted Celo swap transaction hash (0x...).',
+        },
+      },
+      required: ['rfqId', 'txHash'],
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'sivan_list_cngn_intents',
+    description:
+      'Lists partner-scoped Celo cNGN bank payout and Nigerian utility bill intents for the authenticated API key and environment.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: {
+          type: 'number',
+          description: 'Maximum number of recent intents to return (default 20, max 50).',
+        },
+      },
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
 ];
