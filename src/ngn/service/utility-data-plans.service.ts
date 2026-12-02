@@ -476,6 +476,11 @@ export async function getProviderPlanCatalogue(
   if (typeof (provider as any).listDataPlans !== 'function') {
     throw badRequest(`Provider "${providerName}" does not publish a data plan catalogue.`);
   }
-  const plans = await (provider as any).listDataPlans(operator);
-  return { provider: providerName, operator, plans };
+  try {
+    const plans = await (provider as any).listDataPlans(operator);
+    return { provider: providerName, operator, plans };
+  } catch (err: any) {
+    if (err && typeof err.statusCode === 'number') throw err;
+    throw badRequest(err?.message || `Failed to load ${providerName} catalogue for ${operator}.`);
+  }
 }
