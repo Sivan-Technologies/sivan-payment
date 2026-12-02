@@ -15,6 +15,8 @@
  * Pure, deterministic, and fully tested.
  */
 
+import { env } from '../config/env.js';
+
 export type FeePayer = 'buyer' | 'seller' | 'split';
 
 export interface ServiceAgreementFeeConfig {
@@ -72,6 +74,84 @@ export const DEFAULT_AGREEMENT_FEE_CONFIG: ServiceAgreementFeeConfig = {
  */
 export function resolveAgreementFeeConfig(_network?: string): ServiceAgreementFeeConfig {
   return { ...DEFAULT_AGREEMENT_FEE_CONFIG };
+}
+
+const LIVE_FEE_CACHE_TTL_MS = 30_000;
+const LIVE_FEE_FETCH_TIMEOUT_MS = 3_000;
+
+interface CachedLiveFeeConfig {
+  config: ServiceAgreementFeeConfig;
+  expiresAt: number;
+}
+
+let cachedLiveFeeConfig: CachedLiveFeeConfig | null = null;
+
+export function clearLiveAgreementFeeCache(): void {
+  cachedLiveFeeConfig = null;
+}
+
+/**
+ * Fetches the live Service Agreement fee policy from sivan-escrow-agent
+ * (`ESCROW_AGENT_URL/api/escrows/settings/limits`) with a 30s TTL cache.
+ * Falls back to DEFAULT_AGREEMENT_FEE_CONFIG if ESCROW_AGENT_URL is unset or unreachable.
+ */
+export async function resolveLiveAgreementFeeConfig(): Promise<ServiceAgreementFeeConfig> {
+  const baseUrl = (env.ESCROW_AGENT_URL || '').trim().replace(/\/+$/, '');
+  if (!baseUrl) {
+    return { ...DEFAULT_AGREEMENT_FEE_CONFIG };
+  }
+
+  const now = Date.now();
+  if (cachedLiveFeeConfig && now < cachedLiveFeeConfig.expiresAt) {
+    return { ...cachedLiveFeeConfig.config };
+  }
+
+  try {
+    const res = await fetch(`${baseUrl}/api/escrows/settings/limits`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(LIVE_FEE_FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as {
+      usdcFeePercent?: unknown;
+      usdcFeeFixed?: unknown;
+    };
+    const percent = Number(data?.usdcFeePercent);
+    const fixedUsd = data?.usdcFeeFixed === undefined ? 0 : Number(data.usdcFeeFixed);
+    if (!Number.isFinite(percent) || percent < 0 || !Number.isFinite(fixedUsd) || fixedUsd < 0) {
+      throw new Error('Invalid usdcFeePercent/usdcFeeFixed in settings/limits response');
+    }
+
+    const liveConfig: ServiceAgreementFeeConfig = {
+      percent,
+      fixedUsd,
+      minimumUsd: 0,
+      maximumUsd: DEFAULT_AGREEMENT_FEE_CONFIG.maximumUsd,
+    };
+    cachedLiveFeeConfig = {
+      config: liveConfig,
+      expiresAt: now + LIVE_FEE_CACHE_TTL_MS,
+    };
+    return { ...liveConfig };
+  } catch (err: any) {
+    console.warn('[agreement-fee-policy] Failed to fetch live escrow fee settings, using default policy:', err?.message || err);
+    if (cachedLiveFeeConfig) {
+      return { ...cachedLiveFeeConfig.config };
+    }
+    return { ...DEFAULT_AGREEMENT_FEE_CONFIG };
+  }
+}
+
+export async function quoteLiveServiceAgreementFee(
+  amount: number,
+  network?: string,
+  feePayer: FeePayer = 'buyer'
+): Promise<ServiceAgreementFeeQuote> {
+  const liveConfig = await resolveLiveAgreementFeeConfig();
+  return quoteServiceAgreementFee(amount, network, feePayer, liveConfig);
 }
 
 export function quoteServiceAgreementFee(

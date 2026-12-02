@@ -14,7 +14,7 @@ import {
   adminReleaseAgreement,
   listAdminAgreements,
 } from './agreement.service.js';
-import { quoteServiceAgreementFee, type FeePayer } from './agreement-fee-policy.js';
+import { quoteLiveServiceAgreementFee, type FeePayer } from './agreement-fee-policy.js';
 import { badRequest, notFound } from '../shared/errors.js';
 import type { WalletChain } from '../database/types.js';
 import {
@@ -112,7 +112,7 @@ export async function agreementRoutes(app: FastifyInstance) {
     }
     const network = req.query.network || 'celo';
     const feePayer = req.query.feePayer || 'seller';
-    const quote = quoteServiceAgreementFee(amount, network, feePayer);
+    const quote = await quoteLiveServiceAgreementFee(amount, network, feePayer);
     return reply.code(200).send(quote);
   });
 
