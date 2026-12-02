@@ -9,6 +9,8 @@ export interface CorridorComplianceNgRecord {
   currency: 'NGN';
   singleTxLimitNgn: number;
   monthlyCapNgn: number;
+  tier2SingleTxLimitNgn: number;
+  tier2MonthlyCapNgn: number;
   tier2Enforced: boolean;
   autoPromptEnabled: boolean;
   updatedAt: string;
@@ -34,9 +36,11 @@ export interface ComplianceThresholdsResponse {
 export const DEFAULT_COMPLIANCE_LIMITS_NG: CorridorComplianceNgRecord = {
   corridor: 'nigeria',
   currency: 'NGN',
-  singleTxLimitNgn: 2000000, // ₦2,000,000 NGN (~$1,470 USD)
-  monthlyCapNgn: 7500000,    // ₦7,500,000 NGN (~$5,500 USD)
-  tier2Enforced: false,      // Growth Mode (zero paperwork friction) by default
+  singleTxLimitNgn: 50000,      // ₦50,000 NGN Tier 1 single transaction
+  monthlyCapNgn: 300000,        // ₦300,000 NGN Tier 1 30-day cumulative
+  tier2SingleTxLimitNgn: 500000, // ₦500,000 NGN Tier 2 single transaction
+  tier2MonthlyCapNgn: 3000000,   // ₦3,000,000 NGN Tier 2 30-day cumulative
+  tier2Enforced: true,           // CBN / 9PSB Tier Enforcement active by default (Admin-adjustable)
   autoPromptEnabled: true,
   updatedAt: nowIso(),
   updatedBy: 'system',
@@ -60,6 +64,8 @@ export const updateComplianceThresholdsSchema = z.object({
   corridor: z.enum(['nigeria', 'global']),
   singleTxLimit: z.number().positive('Single transaction limit must be greater than zero'),
   monthlyCap: z.number().positive('Monthly cap must be greater than zero'),
+  tier2SingleTxLimit: z.number().positive('Tier 2 single transaction limit must be greater than zero').optional(),
+  tier2MonthlyCap: z.number().positive('Tier 2 monthly cap must be greater than zero').optional(),
   tier2Enforced: z.boolean(),
   autoPromptEnabled: z.boolean().optional().default(true),
 });
@@ -100,6 +106,8 @@ export async function updateComplianceThresholds(
       currency: 'NGN',
       singleTxLimitNgn: input.singleTxLimit,
       monthlyCapNgn: input.monthlyCap,
+      tier2SingleTxLimitNgn: input.tier2SingleTxLimit ?? existing.tier2SingleTxLimitNgn ?? DEFAULT_COMPLIANCE_LIMITS_NG.tier2SingleTxLimitNgn,
+      tier2MonthlyCapNgn: input.tier2MonthlyCap ?? existing.tier2MonthlyCapNgn ?? DEFAULT_COMPLIANCE_LIMITS_NG.tier2MonthlyCapNgn,
       tier2Enforced: input.tier2Enforced,
       autoPromptEnabled: input.autoPromptEnabled ?? existing.autoPromptEnabled,
       updatedAt: now,

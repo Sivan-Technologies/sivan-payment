@@ -30,6 +30,14 @@ export async function complianceRoutes(app: FastifyInstance) {
   });
 
   /**
+   * GET /api/compliance/thresholds
+   * Public read-only endpoint returning current Admin-configured corridor limits for Web & WhatsApp walkthroughs.
+   */
+  app.get('/api/compliance/thresholds', async () => {
+    return { data: await getComplianceThresholds() };
+  });
+
+  /**
    * GET /api/compliance/status/:userId
    * Returns user compliance tier, rolling 30-day volumes, and applicable corridor limits.
    */
