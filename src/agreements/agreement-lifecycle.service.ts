@@ -19,7 +19,7 @@ import { createBalanceLedgerEntry, getUserBalance } from '../balances/balance.se
 import { getWalletProvider } from '../wallets/provider/provider-registry.js';
 import { resolveActiveWalletProvider } from '../wallets/wallet-controls.service.js';
 import { ensureUserWallet } from '../wallets/user-wallet.service.js';
-import { quoteServiceAgreementFee, type FeePayer } from './agreement-fee-policy.js';
+import { quoteLiveServiceAgreementFee, type FeePayer } from './agreement-fee-policy.js';
 import { dispatchCeloSettlementTransfer } from '../wallets/celo/celo-settlement-relayer.js';
 import { getIdentityStatus } from '../identity/identity.service.js';
 import type { ServiceAgreementRecord, ServiceAgreementStatus, WalletChain, UserRecord, UserWalletRecord } from '../database/types.js';
@@ -114,7 +114,7 @@ export async function createAgreement(
   const deadlineDays = input.deadlineDays ?? parseResult.deadlineDays;
 
   const feePayer: FeePayer = input.feePayer || (input.channel === 'minipay' ? 'seller' : 'buyer');
-  const feeQuote = quoteServiceAgreementFee(input.amountUsdc, input.network, feePayer);
+  const feeQuote = await quoteLiveServiceAgreementFee(input.amountUsdc, input.network, feePayer);
 
   const feeAmount = typeof input.feeAmountUsdc === 'number' && input.feeAmountUsdc >= 0
     ? input.feeAmountUsdc
@@ -363,7 +363,7 @@ export async function fundAgreement(agreementId: string, externalTxHash?: string
   const now = new Date();
   const dueAt = new Date(now.getTime() + existing.deadlineDays * 24 * 60 * 60 * 1000);
 
-  const feeQuote = quoteServiceAgreementFee(
+  const feeQuote = await quoteLiveServiceAgreementFee(
     existing.amountUsdc,
     existing.network,
     existing.feePayer || 'buyer'
@@ -685,7 +685,7 @@ export async function releaseAgreement(
 
   const now = nowIso();
   const feePayer: FeePayer = existing.feePayer || (existing.channel === 'minipay' ? 'seller' : 'buyer');
-  const feeQuote = quoteServiceAgreementFee(
+  const feeQuote = await quoteLiveServiceAgreementFee(
     existing.amountUsdc,
     existing.network,
     feePayer
