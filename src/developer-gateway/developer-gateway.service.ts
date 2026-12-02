@@ -19,6 +19,7 @@ import { resolveNetworkMode } from '../wallets/network-mode.js';
 import { getNetworkExplorer } from '../utils/explorers.js';
 import { getAgreementControls } from '../agreements/agreement-controls.service.js';
 import { listPaymentControls } from '../controls/payment-controls.service.js';
+import { mcpControlsService } from './mcp-controls.service.js';
 
 /**
  * Centralised explorer URL builder routing through getNetworkExplorer().
@@ -209,78 +210,131 @@ export class DeveloperGatewayService {
       };
     }
 
+    const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
+    const mcpControls = await mcpControlsService.getControls();
+    const enabledChains = mcpControls.chains.filter((c) => c.enabled).map((c) => c.chain);
+    const enabledSet = new Set<string>(enabledChains);
+
+    const emptyBreakdown: Record<string, number> = {};
+    for (const ch of enabledChains) {
+      emptyBreakdown[ch] = 0;
+    }
+
     try {
       const canonicalUserId = await this.resolveUserIdentifier(rawUserId);
       const unified = await getUnifiedBalance(canonicalUserId).catch(() => null);
 
-      if (unified && Array.isArray(unified.balances) && unified.balances.length > 0) {
-        let usdcSpendable = 0;
-        let usdtSpendable = 0;
-        let celoSpendable = 0;
+      if (unified && Array.isArray(unified.balances)) {
+        let ngnSpendable = 0;
+        let cngnUnifiedSpendable = 0;
+        let usdcUnified = 0;
+        let usdtUnified = 0;
 
         for (const b of unified.balances) {
           const val = Number(b.spendable || 0);
-          if (b.asset === 'usdc') usdcSpendable += val;
-          else if (b.asset === 'usdt') usdtSpendable += val;
-          else if (b.asset === 'celo') celoSpendable += val;
+          const asset = String(b.asset || '').toLowerCase();
+          if (asset === 'ngn') ngnSpendable += val;
+          else if (asset === 'cngn') cngnUnifiedSpendable += val;
+          else if (asset === 'usdc') usdcUnified += val;
+          else if (asset === 'usdt') usdtUnified += val;
         }
 
-        const totalUsd = usdcSpendable + usdtSpendable;
+        const breakdown: Record<string, number> = { ...emptyBreakdown };
+        const assetBreakdown: Record<string, Record<string, number>> = {};
+        for (const ch of enabledChains) {
+          assetBreakdown[ch] = { usdc: 0, usdt: 0 };
+        }
 
-        const breakdown: Record<string, number> = {
-          solana: 0,
-          stellar: 0,
-          celo: celoSpendable,
-          base: 0,
-        };
+        let cngnWalletSum = 0;
+        let anyWalletUsd = 0;
 
         if (Array.isArray(unified.wallets)) {
           for (const w of unified.wallets) {
             const chain = String(w.chain || '').toLowerCase();
-            const chainUsdc = (w.balances || []).find((x: any) => x.asset?.toLowerCase() === 'usdc');
-            if (chainUsdc) {
-              breakdown[chain] = Number(chainUsdc.amount || 0);
+            if (!enabledSet.has(chain)) continue;
+
+            const balancesList: any[] = Array.isArray(w.balances) ? w.balances : [];
+            let chainUsdc = 0;
+            let chainUsdt = 0;
+            let chainCelo = 0;
+            let chainCngn = 0;
+
+            for (const item of balancesList) {
+              const asset = String(item.asset || '').toLowerCase();
+              const amt = Number(item.amount || 0);
+              if (asset === 'usdc') chainUsdc += amt;
+              else if (asset === 'usdt') chainUsdt += amt;
+              else if (asset === 'celo') chainCelo += amt;
+              else if (asset === 'cngn') chainCngn += amt;
             }
+
+            const chainUsd = round6(chainUsdc + chainUsdt);
+            breakdown[chain] = round6((breakdown[chain] || 0) + chainUsd);
+            anyWalletUsd += chainUsd;
+            cngnWalletSum += chainCngn;
+
+            assetBreakdown[chain] = {
+              usdc: round6((assetBreakdown[chain]?.usdc || 0) + chainUsdc),
+              usdt: round6((assetBreakdown[chain]?.usdt || 0) + chainUsdt),
+              ...(chainCelo > 0 ? { celo: round6(chainCelo) } : {}),
+              ...(mcpControls.showCngnInBalance && chain === 'celo' ? { cngn: round6(chainCngn) } : {}),
+            };
           }
         }
 
-        if (breakdown.solana === 0 && breakdown.stellar === 0 && breakdown.celo === 0 && breakdown.base === 0 && totalUsd > 0) {
-          breakdown.stellar = totalUsd;
+        // If unified had ledger USD (e.g. Stellar/off-wallet) and no enabled wallet held it, attribute to default enabled network
+        if (anyWalletUsd === 0 && (usdcUnified + usdtUnified) > 0 && enabledChains.length > 0) {
+          const fallbackChain = enabledSet.has(mcpControls.defaultNetwork)
+            ? mcpControls.defaultNetwork
+            : enabledChains[0];
+          const fallbackUsd = round6(usdcUnified + usdtUnified);
+          breakdown[fallbackChain] = fallbackUsd;
+          assetBreakdown[fallbackChain] = {
+            usdc: round6(usdcUnified),
+            usdt: round6(usdtUnified),
+          };
         }
+
+        const totalUsd = round6(Object.values(breakdown).reduce((sum, v) => sum + v, 0));
+        const totalCngn = round6(Math.max(cngnUnifiedSpendable, cngnWalletSum));
 
         return {
           userId: rawUserId,
-          totalUsdc: totalUsd > 0 ? totalUsd : usdcSpendable,
-          breakdown: {
-            solana: breakdown.solana || 0,
-            stellar: breakdown.stellar || 0,
-            celo: breakdown.celo || 0,
-            base: breakdown.base || 0,
-          },
+          totalUsdc: totalUsd,
+          totalUsd,
+          breakdown,
+          assetBreakdown,
+          ...(mcpControls.showNgnInBalance ? { ngnBalance: Math.round(ngnSpendable * 100) / 100 } : {}),
+          ...(mcpControls.showCngnInBalance ? { cngnBalance: totalCngn } : {}),
+          enabledNetworks: enabledChains,
           currency: 'USD',
         };
       }
 
       // Fallback to getSpendable
       const spendable = await getSpendable(canonicalUserId, 'usdc');
-      const total = Number(spendable || 0);
+      const total = round6(Number(spendable || 0));
+      const breakdown = { ...emptyBreakdown };
+      if (enabledChains.length > 0 && total > 0) {
+        const target = enabledSet.has(mcpControls.defaultNetwork) ? mcpControls.defaultNetwork : enabledChains[0];
+        breakdown[target] = total;
+      }
 
       return {
         userId: rawUserId,
         totalUsdc: total,
-        breakdown: {
-          solana: total / 2,
-          stellar: total / 2,
-          celo: 0,
-          base: 0,
-        },
+        totalUsd: total,
+        breakdown,
+        enabledNetworks: enabledChains,
         currency: 'USD',
       };
     } catch {
       return {
         userId: rawUserId,
         totalUsdc: 0,
-        breakdown: { solana: 0, stellar: 0, celo: 0, base: 0 },
+        totalUsd: 0,
+        breakdown: emptyBreakdown,
+        enabledNetworks: enabledChains,
         currency: 'USD',
       };
     }

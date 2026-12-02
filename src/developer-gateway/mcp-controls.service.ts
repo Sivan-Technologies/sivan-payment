@@ -15,6 +15,8 @@ export interface McpControlsState {
   defaultNetwork: McpChainId;
   chains: McpChainConfig[];
   disabledTools: string[];
+  showNgnInBalance: boolean;
+  showCngnInBalance: boolean;
   updatedBy: string;
   updatedAt: string;
 }
@@ -74,6 +76,8 @@ export class McpControlsService {
       defaultNetwork: 'celo',
       chains: DEFAULT_CHAINS.map((c) => ({ ...c, assets: [...c.assets], rails: [...c.rails] })),
       disabledTools: [],
+      showNgnInBalance: true,
+      showCngnInBalance: true,
       updatedBy: 'system',
       updatedAt: new Date().toISOString(),
     };
@@ -107,6 +111,8 @@ export class McpControlsService {
       defaultNetwork,
       chains,
       disabledTools,
+      showNgnInBalance: typeof raw.showNgnInBalance === 'boolean' ? raw.showNgnInBalance : true,
+      showCngnInBalance: typeof raw.showCngnInBalance === 'boolean' ? raw.showCngnInBalance : true,
       updatedBy: String(raw.updatedBy || 'system'),
       updatedAt: String(raw.updatedAt || new Date().toISOString()),
     };
@@ -154,6 +160,8 @@ export class McpControlsService {
       defaultNetwork?: string;
       chains?: Array<{ chain: string; enabled: boolean }>;
       disabledTools?: string[];
+      showNgnInBalance?: boolean;
+      showCngnInBalance?: boolean;
     },
     updatedBy = 'superadmin'
   ): Promise<McpControlsState> {
@@ -162,6 +170,8 @@ export class McpControlsService {
       defaultNetwork: patch.defaultNetwork ?? current.defaultNetwork,
       chains: patch.chains ?? current.chains,
       disabledTools: patch.disabledTools ?? current.disabledTools,
+      showNgnInBalance: typeof patch.showNgnInBalance === 'boolean' ? patch.showNgnInBalance : current.showNgnInBalance,
+      showCngnInBalance: typeof patch.showCngnInBalance === 'boolean' ? patch.showCngnInBalance : current.showCngnInBalance,
       updatedBy,
       updatedAt: new Date().toISOString(),
     });
