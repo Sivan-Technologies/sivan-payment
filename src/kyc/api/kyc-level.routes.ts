@@ -129,4 +129,37 @@ export async function kycLevelRoutes(app: FastifyInstance) {
     });
     return { data: result };
   });
+
+  /**
+   * Issue a self-serve web step-up verification session (?token=...) for a WhatsApp/Telegram user.
+   */
+  app.post('/api/users/:userId/kyc/step-up/web-session', async (request) => {
+    const { requireIdentityServiceSecret } = await import('../../shared/service-auth.js');
+    requireIdentityServiceSecret(request);
+    const { userId } = request.params as { userId: string };
+    const { db } = await import('../../database/json-database.js');
+    const { notFound } = await import('../../shared/errors.js');
+    const { createStepUpVerificationRequest } = await import('../../admin/verification-request.service.js');
+
+    const raw = decodeURIComponent(userId).replace(/^whatsapp:/i, '').trim();
+    const digits = raw.replace(/\D/g, '');
+    const user =
+      (await db.findUserById(raw)) ||
+      (await db.findUserByWhatsappNumber(raw)) ||
+      (digits ? await db.findUserByWhatsappNumber(`+${digits}`) : undefined) ||
+      (digits ? await db.findUserByWhatsappNumber(`whatsapp:+${digits}`) : undefined);
+
+    if (!user) {
+      throw notFound(`User ${userId}`);
+    }
+
+    const result = await createStepUpVerificationRequest({
+      adminId: 'whatsapp_self_serve',
+      userId: user.id,
+      requestedModules: ['nin', 'proof_of_address', 'source_of_funds', 'global_passport'],
+      reason: 'Upgrade account tier and upload identity verification documents via Sivan Web.',
+      expiresInHours: 72,
+    });
+    return { data: result };
+  });
 }
