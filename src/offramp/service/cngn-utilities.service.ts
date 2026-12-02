@@ -309,7 +309,28 @@ export class CngnUtilitiesService {
       );
     }
 
-    const billAmountNgn = Math.round(Number(input.amountNgn) * 100) / 100;
+    let billAmountNgn = Math.round(Number(input.amountNgn) * 100) / 100;
+    if (serviceType === 'data' && input.environment === 'live') {
+      const { getUtilityDataPlans } = await import('../../ngn/service/utility-data-plans.service.js');
+      const activePlans = await getUtilityDataPlans({ activeOnly: true }).catch(() => []);
+      if (activePlans.length > 0) {
+        const reqPlanCode = String(input.targetPayload?.planCode || input.targetPayload?.planId || '').trim();
+        const reqNet = String(input.targetPayload?.operator || input.targetPayload?.network || '').trim().toLowerCase();
+        const matched = activePlans.find((pl) => {
+          if (reqNet && pl.network.toLowerCase() !== reqNet) return false;
+          if (pl.id === reqPlanCode) return true;
+          return Object.values(pl.providerPlanCodes || {}).some((code) => String(code) === reqPlanCode);
+        });
+        if (!matched) {
+          throw new CngnBridgeError(
+            400,
+            'INVALID_DATA_PLAN',
+            'Selected data plan is not active or not found in Admin Utilities -> Products.'
+          );
+        }
+        billAmountNgn = Math.round(Number(matched.amountNgn) * 100) / 100;
+      }
+    }
     if (!Number.isFinite(billAmountNgn) || billAmountNgn <= 0) {
       throw new CngnBridgeError(400, 'INVALID_AMOUNT', 'amountNgn must be a positive number.');
     }
@@ -526,12 +547,33 @@ export class CngnUtilitiesService {
       const phone = normalizeDomesticPhone(String(p.phoneNumber || p.phone || ''));
       const operator = explicitOp || detectTelcoOperator(phone);
       if (!operator) throw new CngnBridgeError(400, 'INVALID_NETWORK', 'Could not detect mobile network operator.');
-      const planCode = String(p.planCode || p.planId || '');
+      const rawPlanCode = String(p.planCode || p.planId || '').trim();
+      let upstreamPlanCode = rawPlanCode;
+      let costNgn = intent.billAmountNgn;
+      try {
+        const { getUtilityDataPlans } = await import('../../ngn/service/utility-data-plans.service.js');
+        const activePlans = await getUtilityDataPlans({ activeOnly: true }).catch(() => []);
+        const matched = activePlans.find(
+          (pl) =>
+            pl.network.toLowerCase() === operator &&
+            (pl.id === rawPlanCode || Object.values(pl.providerPlanCodes || {}).some((c) => String(c) === rawPlanCode))
+        );
+        if (matched) {
+          if (preferredProvider && preferredProvider !== 'auto' && matched.providerPlanCodes?.[preferredProvider]) {
+            upstreamPlanCode = matched.providerPlanCodes[preferredProvider];
+          }
+          if (typeof matched.costPriceNgn === 'number' && matched.costPriceNgn > 0) {
+            costNgn = matched.costPriceNgn;
+          }
+        }
+      } catch {
+        // fallback to rawPlanCode
+      }
       const { providerName, result } = await executeForService(
         'data',
         'purchaseDataBundle',
-        (prov) => prov.purchaseDataBundle(phone, planCode, intent.billAmountNgn, operator, intent.id),
-        { costNgn: intent.billAmountNgn, preferredProvider }
+        (prov) => prov.purchaseDataBundle(phone, upstreamPlanCode, intent.billAmountNgn, operator, intent.id),
+        { costNgn, preferredProvider }
       );
       if (result.status === 'failed') {
         throw new Error(result.message || 'Data bundle provider failed.');
