@@ -11,6 +11,8 @@ import type {
 
 export interface CreateMerchantInput {
   name: string;
+  firstName?: string;
+  lastName?: string;
   slug?: string;
   email: string;
   phone: string;
@@ -112,13 +114,15 @@ export class B2bMerchantService {
 
       const merchantRes = await client.query(
         `INSERT INTO b2b_merchants (
-          name, slug, email, phone, webhook_url, sandbox_webhook_url, webhook_secret,
+          name, first_name, last_name, slug, email, phone, webhook_url, sandbox_webhook_url, webhook_secret,
           password_hash, is_sandbox_enabled, is_live_enabled,
           custom_greeting, custom_button_label, custom_success_message
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, false, $9, $10, $11)
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true, false, $11, $12, $13)
         RETURNING *`,
         [
           input.name.trim(),
+          input.firstName?.trim() || null,
+          input.lastName?.trim() || null,
           slug,
           input.email.trim().toLowerCase(),
           input.phone.trim(),
@@ -158,6 +162,8 @@ export class B2bMerchantService {
       const merchant: B2bMerchantRecord = {
         id: merchantRow.id,
         name: merchantRow.name,
+        firstName: merchantRow.first_name ?? null,
+        lastName: merchantRow.last_name ?? null,
         slug: merchantRow.slug,
         email: merchantRow.email,
         phone: merchantRow.phone,
@@ -241,6 +247,8 @@ export class B2bMerchantService {
     return {
       id: row.id,
       name: row.name,
+      firstName: row.first_name ?? null,
+      lastName: row.last_name ?? null,
       slug: row.slug,
       email: row.email,
       phone: row.phone,

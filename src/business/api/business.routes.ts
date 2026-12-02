@@ -22,6 +22,8 @@ const createMerchantSchema = z.object({
 
 const partnerSignupSchema = z.object({
   name: z.string().min(2, 'Business name is required'),
+  firstName: z.string().min(1, 'First name is required').optional(),
+  lastName: z.string().min(1, 'Last name is required').optional(),
   slug: z.string().optional(),
   email: z.string().email('Valid email is required'),
   phone: z.string().min(7, 'Valid phone is required'),
@@ -358,6 +360,8 @@ export async function businessRoutes(app: FastifyInstance) {
       const input = partnerSignupSchema.parse(request.body);
       const result = await b2bMerchantService.createMerchant({
         name: input.name,
+        firstName: input.firstName,
+        lastName: input.lastName,
         slug: input.slug,
         email: input.email,
         phone: input.phone,
