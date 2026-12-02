@@ -208,14 +208,73 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
 
   app.get('/api/admin/cngn-bridge/partners', async (_request, reply) => {
     try {
-      const [partners, merchants, settings] = await Promise.all([
+      const [partners, merchants, settings, payoutIntents, utilityIntents] = await Promise.all([
         cngnTreasuryBridgeService.listPartnerProfiles(),
         b2bMerchantService.listMerchants().catch(() => []),
         cngnTreasuryBridgeService.getSettings(),
+        cngnTreasuryBridgeService.listIntents(500).catch(() => []),
+        cngnUtilitiesService.listUtilityIntents(500).catch(() => []),
       ]);
+
+      const statsByPartner = new Map<
+        string,
+        { liveVolumeNgn: number; liveFeesNgn: number; liveTxCount: number; sandboxTxCount: number }
+      >();
+      const bump = (keyId: string | null | undefined, env: string, completed: boolean, vol: number, fee: number) => {
+        if (!keyId) return;
+        const cur = statsByPartner.get(keyId) || { liveVolumeNgn: 0, liveFeesNgn: 0, liveTxCount: 0, sandboxTxCount: 0 };
+        if (env === 'sandbox') {
+          cur.sandboxTxCount += 1;
+        } else if (env === 'live' && completed) {
+          cur.liveVolumeNgn += vol;
+          cur.liveFeesNgn += fee;
+          cur.liveTxCount += 1;
+        }
+        statsByPartner.set(keyId, cur);
+      };
+
+      let totalLiveVolumeNgn = 0;
+      let totalLiveFeesNgn = 0;
+      let completedCount = 0;
+      let pendingCount = 0;
+      let refundedCount = 0;
+
+      for (const p of payoutIntents) {
+        const isDone = p.status === 'COMPLETED';
+        bump(p.partnerKeyId, p.environment, isDone, Number(p.grossNgn || 0), Number(p.unifiedFeeNgn || 0));
+        if (p.environment === 'live') {
+          if (isDone) {
+            totalLiveVolumeNgn += Number(p.grossNgn || 0);
+            totalLiveFeesNgn += Number(p.unifiedFeeNgn || 0);
+            completedCount += 1;
+          } else if (['AWAITING_CNGN', 'PAYOUT_PENDING_CONFIRMATION', 'PAYOUT_UNKNOWN'].includes(p.status)) {
+            pendingCount += 1;
+          } else if (p.refundStatus === 'REFUNDED' || p.status === 'PAYOUT_FAILED' || p.status === 'PAYOUT_REVERSED') {
+            refundedCount += 1;
+          }
+        }
+      }
+
+      for (const u of utilityIntents) {
+        const isDone = u.status === 'COMPLETED';
+        bump(u.partnerKeyId, u.environment, isDone, Number(u.totalCngn || u.billAmountNgn || 0), Number(u.feeNgn || 0));
+        if (u.environment === 'live') {
+          if (isDone) {
+            totalLiveVolumeNgn += Number(u.totalCngn || u.billAmountNgn || 0);
+            totalLiveFeesNgn += Number(u.feeNgn || 0);
+            completedCount += 1;
+          } else if (u.status === 'AWAITING_CNGN' || u.status === 'CNGN_VERIFIED') {
+            pendingCount += 1;
+          } else if (u.refundStatus === 'REFUNDED' || u.status.startsWith('FAILED')) {
+            refundedCount += 1;
+          }
+        }
+      }
+
       const profileByKey = new Map(partners.map((p) => [p.partnerKeyId, p]));
       const registeredAgents = merchants.map((m: any) => {
         const profile = profileByKey.get(m.id);
+        const st = statsByPartner.get(m.id) || { liveVolumeNgn: 0, liveFeesNgn: 0, liveTxCount: 0, sandboxTxCount: 0 };
         return {
           partnerKeyId: m.id,
           businessName: m.businessName || m.name || 'Partner',
@@ -229,6 +288,10 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
           dailyCapNgn: profile?.dailyCapNgn ?? settings.defaultPartnerDailyCapNgn,
           selfNullifierHash: profile?.selfNullifierHash || null,
           approvedBy: profile?.approvedBy || null,
+          liveVolumeNgn: Math.round(st.liveVolumeNgn * 100) / 100,
+          liveFeesNgn: Math.round(st.liveFeesNgn * 100) / 100,
+          liveTxCount: st.liveTxCount,
+          sandboxTxCount: st.sandboxTxCount,
           createdAt: m.createdAt,
           updatedAt: profile?.updatedAt || m.updatedAt || m.createdAt,
         };
@@ -237,6 +300,13 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
         success: true,
         partners,
         registeredAgents,
+        summary: {
+          totalLiveVolumeNgn: Math.round(totalLiveVolumeNgn * 100) / 100,
+          totalLiveFeesNgn: Math.round(totalLiveFeesNgn * 100) / 100,
+          completedCount,
+          pendingCount,
+          refundedCount,
+        },
         total: partners.length,
         totalRegistered: registeredAgents.length,
       });
