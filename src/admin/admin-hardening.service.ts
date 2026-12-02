@@ -520,6 +520,46 @@ export async function getBusinessKpis() {
   const totalVaInflowNgn = completedVaInflows.reduce((sum, item) => sum + Number(item.sourceAmount ?? item.amount ?? 0), 0);
   const totalVaOutflowNgn = completedNgnBankOutflows.reduce((sum, item) => sum + Number(item.sourceAmount ?? 0), 0);
 
+  let celoAgentVolumeNgn = 0;
+  let celoAgentFeesNgn = 0;
+  let celoAgentTxCount = 0;
+  let monthlyCeloAgentVolumeNgn = 0;
+  let monthlyCeloAgentTxCount = 0;
+  try {
+    const { cngnTreasuryBridgeService } = await import('../offramp/service/cngn-treasury-bridge.service.js');
+    const { cngnUtilitiesService } = await import('../offramp/service/cngn-utilities.service.js');
+    const [cngnPayouts, cngnUtils] = await Promise.all([
+      cngnTreasuryBridgeService.listIntents(500).catch(() => []),
+      cngnUtilitiesService.listUtilityIntents(500).catch(() => []),
+    ]);
+    for (const p of cngnPayouts) {
+      if (p.environment === 'live' && p.status === 'COMPLETED') {
+        const vol = Number(p.grossNgn || 0);
+        celoAgentVolumeNgn += vol;
+        celoAgentFeesNgn += Number(p.unifiedFeeNgn || 0);
+        celoAgentTxCount += 1;
+        if (inMonth(p.completedAt ?? p.createdAt)) {
+          monthlyCeloAgentVolumeNgn += vol;
+          monthlyCeloAgentTxCount += 1;
+        }
+      }
+    }
+    for (const u of cngnUtils) {
+      if (u.environment === 'live' && u.status === 'COMPLETED') {
+        const vol = Number(u.totalCngn || u.billAmountNgn || 0);
+        celoAgentVolumeNgn += vol;
+        celoAgentFeesNgn += Number(u.feeNgn || 0);
+        celoAgentTxCount += 1;
+        if (inMonth(u.completedAt ?? u.createdAt)) {
+          monthlyCeloAgentVolumeNgn += vol;
+          monthlyCeloAgentTxCount += 1;
+        }
+      }
+    }
+  } catch {
+    // Non-fatal if cNGN tables are not initialized yet
+  }
+
   const x402Transactions = allTransactions.filter(hasX402Signal);
   const completedX402Transactions = x402Transactions.filter((item: any) => ['completed', 'settled', 'success'].includes(String(item.status ?? '').toLowerCase()));
   const monthlyCompletedX402Transactions = completedX402Transactions.filter((item: any) => inMonth(item.completedAt ?? item.updatedAt ?? item.createdAt));
@@ -543,16 +583,20 @@ export async function getBusinessKpis() {
     currentUsers: data.users.length,
     monthlyActiveUsers: monthlyUserIds.size,
     monthlyTransactionVolumeUsd: money(monthlyCryptoVolumeUsd + monthlyWithdrawalVolume),
-    monthlyTransactionVolumeDisplay: `$${money(monthlyCryptoVolumeUsd)} · ₦${money(monthlyVaInflowNgn)}`,
+    monthlyTransactionVolumeDisplay: `$${money(monthlyCryptoVolumeUsd)} · ₦${money(monthlyVaInflowNgn + monthlyCeloAgentVolumeNgn)}`,
     cryptoOfframpVolumeUsd: money(totalCryptoVolumeUsd),
     cryptoOfframpDestinationNgn: money(totalCryptoDestinationNgn),
     virtualAccountInflowNgn: money(totalVaInflowNgn),
     virtualAccountOutflowNgn: money(totalVaOutflowNgn),
+    celoAgentVolumeNgn: money(celoAgentVolumeNgn),
+    celoAgentFeesNgn: money(celoAgentFeesNgn),
+    celoAgentTxCount,
     volumeSummary: {
       cryptoUsd: money(totalCryptoVolumeUsd),
       cryptoDestinationNgn: money(totalCryptoDestinationNgn),
       vaInflowNgn: money(totalVaInflowNgn),
-      vaOutflowNgn: money(totalVaOutflowNgn)
+      vaOutflowNgn: money(totalVaOutflowNgn),
+      celoAgentNgn: money(celoAgentVolumeNgn),
     },
     averagePayoutTimeMinutes: avgPayoutMinutes,
     successfulTransactionPercent: percent(allTransactions.length ? (successfulTransactions / allTransactions.length) * 100 : 100),
@@ -567,8 +611,8 @@ export async function getBusinessKpis() {
       monthlyOnrampVolumeUsd: money(monthlyVaInflowNgn > 0 ? monthlyVaInflowNgn / 1450 : 0),
       monthlyVaInflowNgn: money(monthlyVaInflowNgn),
       monthlyVaOutflowNgn: money(monthlyVaOutflowNgn),
-      transactionCount: allTransactions.length,
-      monthlyTransactionCount: monthlyTransactions.length,
+      transactionCount: allTransactions.length + celoAgentTxCount,
+      monthlyTransactionCount: monthlyTransactions.length + monthlyCeloAgentTxCount,
       repeatCustomerCount: repeatUsers,
       disputeTicketCount: disputeTickets,
       x402PaymentRail: {

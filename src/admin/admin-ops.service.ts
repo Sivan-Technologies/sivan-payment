@@ -659,6 +659,35 @@ export async function getFinanceDashboard() {
   const ngnFees = sum(completedNgnOfframps.map(ngnTransferFeeUsd));
   const onrampFees = sum(completedOnrampOrders.map((item) => Number(item.feeAmount ?? 0)));
   const kycKybCosts = sum(data.customers.map((item) => Number(item.onboardingCostUsd ?? 0)));
+
+  let celoAgentVolumeNgn = 0;
+  let celoAgentFeesNgn = 0;
+  let celoAgentTxCount = 0;
+  try {
+    const { cngnTreasuryBridgeService } = await import('../offramp/service/cngn-treasury-bridge.service.js');
+    const { cngnUtilitiesService } = await import('../offramp/service/cngn-utilities.service.js');
+    const [cngnPayouts, cngnUtils] = await Promise.all([
+      cngnTreasuryBridgeService.listIntents(500).catch(() => []),
+      cngnUtilitiesService.listUtilityIntents(500).catch(() => []),
+    ]);
+    for (const p of cngnPayouts) {
+      if (p.environment === 'live' && p.status === 'COMPLETED') {
+        celoAgentVolumeNgn += Number(p.grossNgn || 0);
+        celoAgentFeesNgn += Number(p.unifiedFeeNgn || 0);
+        celoAgentTxCount += 1;
+      }
+    }
+    for (const u of cngnUtils) {
+      if (u.environment === 'live' && u.status === 'COMPLETED') {
+        celoAgentVolumeNgn += Number(u.totalCngn || u.billAmountNgn || 0);
+        celoAgentFeesNgn += Number(u.feeNgn || 0);
+        celoAgentTxCount += 1;
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
   const totalOfframpVolume = offrampVolume + cryptoOfframpVolume;
   const grossFees = withdrawalFees + ngnFees + onrampFees;
   const estimatedProviderVariableCost = totalOfframpVolume * 0.005;
@@ -666,12 +695,15 @@ export async function getFinanceDashboard() {
     generatedAt: nowIso(),
     volume: {
       totalUsd: money(totalOfframpVolume + onrampVolume),
-      totalDisplay: `$${money(totalOfframpVolume + onrampVolume)} · ₦${money(vaInflowNgn)}`,
+      totalDisplay: `$${money(totalOfframpVolume + onrampVolume)} · ₦${money(vaInflowNgn + celoAgentVolumeNgn)}`,
       offrampUsd: money(totalOfframpVolume),
       onrampUsd: money(onrampVolume),
       cryptoUsd: money(cryptoOfframpVolume),
       vaInflowNgn: money(vaInflowNgn),
-      vaOutflowNgn: money(vaOutflowNgn)
+      vaOutflowNgn: money(vaOutflowNgn),
+      celoAgentNgn: money(celoAgentVolumeNgn),
+      celoAgentTxCount,
+      celoAgentFeesNgn: money(celoAgentFeesNgn),
     },
     fees: { grossFeesUsd: money(grossFees), offrampFeesUsd: money(withdrawalFees + ngnFees), onrampFeesUsd: money(onrampFees) },
     costs: { providerVariableCostUsd: money(estimatedProviderVariableCost), kycKybCostsUsd: money(kycKybCosts), failedTransactionCount: data.withdrawals.filter((item) => item.status === 'failed').length + failedNgnOfframps.length + completedOnrampOrders.filter((item) => item.status === 'failed').length },
