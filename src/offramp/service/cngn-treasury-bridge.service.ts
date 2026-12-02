@@ -41,6 +41,8 @@ export interface CngnUtilityCategoryConfig {
 export type CngnUtilitiesConfig = Record<CngnUtilityCategory, CngnUtilityCategoryConfig>;
 
 export const ALLOWED_PAYOUT_PROVIDERS = ['nomba', '9psb', 'paystack'] as const;
+export const ALLOWED_UTILITY_PROVIDERS = ['auto', 'nomba', '9psb', 'smeapi', 'paystack'] as const;
+export type CngnUtilityProviderMode = (typeof ALLOWED_UTILITY_PROVIDERS)[number];
 
 export const CNGN_UTILITY_CATEGORIES: readonly CngnUtilityCategory[] = [
   'airtime',
@@ -82,6 +84,7 @@ export function normalizeCngnUtilityConfig(raw: unknown): CngnUtilitiesConfig {
 export interface CngnBridgeSettings {
   bridgeEnabled: boolean;
   cngnUtilitiesEnabled: boolean;
+  utilityProvider: CngnUtilityProviderMode;
   utilityConfig: CngnUtilitiesConfig;
   routingMode: CngnRoutingMode;
   activePayoutProvider: string;
@@ -233,6 +236,7 @@ function defaultSettingsFromEnv(): CngnBridgeSettings {
   return {
     bridgeEnabled: String(process.env.CNGN_TREASURY_BRIDGE_ENABLED || 'false').toLowerCase() === 'true',
     cngnUtilitiesEnabled: String(process.env.CNGN_UTILITIES_ENABLED || 'false').toLowerCase() === 'true',
+    utilityProvider: 'auto',
     utilityConfig: defaultCngnUtilityConfig(),
     routingMode: 'single',
     activePayoutProvider: primary,
@@ -314,6 +318,8 @@ export class CngnTreasuryBridgeService {
         ADD COLUMN IF NOT EXISTS cngn_utilities_enabled BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE cngn_bridge_settings
         ADD COLUMN IF NOT EXISTS utility_config JSONB;
+      ALTER TABLE cngn_bridge_settings
+        ADD COLUMN IF NOT EXISTS utility_provider TEXT NOT NULL DEFAULT 'auto';
 
       CREATE TABLE IF NOT EXISTS cngn_redeemed_tx_locks (
         tx_hash_lower TEXT NOT NULL,
@@ -440,6 +446,9 @@ export class CngnTreasuryBridgeService {
     return {
       bridgeEnabled: Boolean(r.bridge_enabled),
       cngnUtilitiesEnabled: Boolean(r.cngn_utilities_enabled),
+      utilityProvider: (ALLOWED_UTILITY_PROVIDERS.includes(String(r.utility_provider || 'auto').toLowerCase().trim() as any)
+        ? String(r.utility_provider || 'auto').toLowerCase().trim()
+        : 'auto') as CngnUtilityProviderMode,
       utilityConfig: normalizeCngnUtilityConfig(r.utility_config),
       routingMode,
       activePayoutProvider: activeProvider,
@@ -481,6 +490,17 @@ export class CngnTreasuryBridgeService {
         : current.utilityConfig
     );
 
+    const rawUtilityProvider = String(patch.utilityProvider ?? current.utilityProvider ?? 'auto')
+      .toLowerCase()
+      .trim();
+    if (!ALLOWED_UTILITY_PROVIDERS.includes(rawUtilityProvider as any)) {
+      throw new CngnBridgeError(
+        400,
+        'INVALID_UTILITY_PROVIDER',
+        `utilityProvider must be one of: ${ALLOWED_UTILITY_PROVIDERS.join(', ')}.`
+      );
+    }
+
     const next: CngnBridgeSettings = {
       ...current,
       ...patch,
@@ -488,6 +508,7 @@ export class CngnTreasuryBridgeService {
         typeof patch.cngnUtilitiesEnabled === 'boolean'
           ? patch.cngnUtilitiesEnabled
           : current.cngnUtilitiesEnabled,
+      utilityProvider: rawUtilityProvider as CngnUtilityProviderMode,
       utilityConfig,
       routingMode,
       activePayoutProvider,
@@ -535,6 +556,7 @@ export class CngnTreasuryBridgeService {
         updated_by = $15,
         cngn_utilities_enabled = $16,
         utility_config = $17::jsonb,
+        utility_provider = $18,
         updated_at = NOW()
       WHERE id = 1`,
       [
@@ -555,6 +577,7 @@ export class CngnTreasuryBridgeService {
         updatedBy,
         next.cngnUtilitiesEnabled,
         JSON.stringify(next.utilityConfig),
+        next.utilityProvider,
       ]
     );
     return this.getSettings();

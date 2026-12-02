@@ -296,9 +296,16 @@ export async function executeForService<K extends keyof IUtilityProvider, T>(
      * invented.
      */
     costNgn?: number;
+    /** Optional per-caller override (e.g. '9psb' or 'nomba' for agentic cNGN utilities). */
+    preferredProvider?: string;
   } = {}
 ): Promise<{ result: T; providerName: string }> {
-  const fullChain = getProviderChainForService(service).filter(
+  const preferred = String(options.preferredProvider || '').toLowerCase().trim();
+  const baseChain =
+    preferred && preferred !== 'auto'
+      ? ([registry.get(preferred)].filter(Boolean) as IUtilityProvider[])
+      : getProviderChainForService(service);
+  const fullChain = baseChain.filter(
     (provider) => typeof (provider as any)[method] === 'function'
   );
 
