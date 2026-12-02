@@ -497,7 +497,11 @@ export class CngnUtilitiesService {
     }
     await ensureUtilityRoutingLoaded();
     const bridgeSettings = await this.getBridge().getSettings();
-    const preferredProvider = bridgeSettings.utilityProvider;
+    const categoryProvider = bridgeSettings.utilityConfig?.[intent.serviceType]?.provider;
+    const preferredProvider =
+      categoryProvider && categoryProvider !== 'auto'
+        ? categoryProvider
+        : bridgeSettings.utilityProvider || 'auto';
     const p = intent.targetPayload || {};
     const rawOp = String(p.operator || p.network || '').trim().toLowerCase();
     const explicitOp = (['mtn', 'airtel', 'glo', '9mobile'].includes(rawOp) ? rawOp : undefined) as any;

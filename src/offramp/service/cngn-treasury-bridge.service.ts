@@ -36,6 +36,7 @@ export interface CngnUtilityCategoryConfig {
   enabled: boolean;
   feeNgn: number;
   minCngn: number;
+  provider?: CngnUtilityProviderMode;
 }
 
 export type CngnUtilitiesConfig = Record<CngnUtilityCategory, CngnUtilityCategoryConfig>;
@@ -54,11 +55,11 @@ export const CNGN_UTILITY_CATEGORIES: readonly CngnUtilityCategory[] = [
 
 export function defaultCngnUtilityConfig(): CngnUtilitiesConfig {
   return {
-    airtime: { enabled: true, feeNgn: 0, minCngn: 100 },
-    data: { enabled: true, feeNgn: 0, minCngn: 100 },
-    electricity: { enabled: true, feeNgn: 100, minCngn: 1000 },
-    cable: { enabled: true, feeNgn: 100, minCngn: 1000 },
-    betting: { enabled: true, feeNgn: 100, minCngn: 1000 },
+    airtime: { enabled: true, feeNgn: 0, minCngn: 100, provider: 'auto' },
+    data: { enabled: true, feeNgn: 0, minCngn: 100, provider: 'auto' },
+    electricity: { enabled: true, feeNgn: 100, minCngn: 1000, provider: 'auto' },
+    cable: { enabled: true, feeNgn: 100, minCngn: 1000, provider: 'auto' },
+    betting: { enabled: true, feeNgn: 100, minCngn: 1000, provider: 'auto' },
   };
 }
 
@@ -71,10 +72,13 @@ export function normalizeCngnUtilityConfig(raw: unknown): CngnUtilitiesConfig {
     if (entry && typeof entry === 'object') {
       const feeNgn = Number(entry.feeNgn);
       const minCngn = Number(entry.minCngn);
+      const rawProv = String(entry.provider || 'auto').toLowerCase().trim();
+      const provider = (ALLOWED_UTILITY_PROVIDERS.includes(rawProv as any) ? rawProv : 'auto') as CngnUtilityProviderMode;
       out[cat] = {
         enabled: typeof entry.enabled === 'boolean' ? entry.enabled : defaults[cat].enabled,
         feeNgn: Number.isFinite(feeNgn) && feeNgn >= 0 ? Math.round(feeNgn * 100) / 100 : defaults[cat].feeNgn,
         minCngn: Number.isFinite(minCngn) && minCngn >= 50 ? Math.round(minCngn * 100) / 100 : defaults[cat].minCngn,
+        provider,
       };
     }
   }
