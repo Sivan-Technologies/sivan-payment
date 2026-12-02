@@ -1433,6 +1433,8 @@ export interface PasskeyChallengeRecord {
 export interface B2bMerchantRecord {
   id: string;
   name: string;
+  firstName?: string | null;
+  lastName?: string | null;
   slug: string;
   email: string;
   phone: string;
