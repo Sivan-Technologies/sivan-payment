@@ -5,7 +5,7 @@ import { CELO_CNGN_MAINNET, CELO_CNGN_DECIMALS } from '../../wallets/celo/celo-r
 import { fraudClient, type FraudEvaluationResult } from '../../security/fraud-client.js';
 import { createBalanceLedgerEntry } from '../../balances/balance.service.js';
 import { executeForService } from '../../ngn/provider/utility-registry.js';
-import { ensureUtilityRoutingLoaded } from '../../ngn/service/utility-routing.service.js';
+import { ensureUtilityRoutingLoaded, getPrimaryProviderForService } from '../../ngn/service/utility-routing.service.js';
 import { detectTelcoOperator, normalizeDomesticPhone } from '../../ngn/types/utilityTypes.js';
 import {
   executeElectricityInquiry,
@@ -313,23 +313,25 @@ export class CngnUtilitiesService {
     if (serviceType === 'data' && input.environment === 'live') {
       const { getUtilityDataPlans } = await import('../../ngn/service/utility-data-plans.service.js');
       const activePlans = await getUtilityDataPlans({ activeOnly: true }).catch(() => []);
-      if (activePlans.length > 0) {
-        const reqPlanCode = String(input.targetPayload?.planCode || input.targetPayload?.planId || '').trim();
-        const reqNet = String(input.targetPayload?.operator || input.targetPayload?.network || '').trim().toLowerCase();
-        const matched = activePlans.find((pl) => {
-          if (reqNet && pl.network.toLowerCase() !== reqNet) return false;
-          if (pl.id === reqPlanCode) return true;
-          return Object.values(pl.providerPlanCodes || {}).some((code) => String(code) === reqPlanCode);
-        });
-        if (!matched) {
-          throw new CngnBridgeError(
-            400,
-            'INVALID_DATA_PLAN',
-            'Selected data plan is not active or not found in Admin Utilities -> Products.'
-          );
-        }
-        billAmountNgn = Math.round(Number(matched.amountNgn) * 100) / 100;
+      const reqPlanCode = String(input.targetPayload?.planCode || input.targetPayload?.planId || '').trim();
+      const reqNet = String(input.targetPayload?.operator || input.targetPayload?.network || '').trim().toLowerCase();
+      const matched = reqPlanCode
+        ? activePlans.find((pl) => {
+            if (reqNet && pl.network.toLowerCase() !== reqNet) return false;
+            if (pl.id === reqPlanCode) return true;
+            return Object.values(pl.providerPlanCodes || {}).some((code) => String(code) === reqPlanCode);
+          })
+        : undefined;
+      if (!matched) {
+        throw new CngnBridgeError(
+          400,
+          'INVALID_DATA_PLAN',
+          activePlans.length === 0
+            ? 'No active data plans are configured in Admin Utilities -> Products.'
+            : 'Selected data plan is not active or not found in Admin Utilities -> Products.'
+        );
       }
+      billAmountNgn = Math.round(Number(matched.amountNgn) * 100) / 100;
     }
     if (!Number.isFinite(billAmountNgn) || billAmountNgn <= 0) {
       throw new CngnBridgeError(400, 'INVALID_AMOUNT', 'amountNgn must be a positive number.');
@@ -559,8 +561,12 @@ export class CngnUtilitiesService {
             (pl.id === rawPlanCode || Object.values(pl.providerPlanCodes || {}).some((c) => String(c) === rawPlanCode))
         );
         if (matched) {
-          if (preferredProvider && preferredProvider !== 'auto' && matched.providerPlanCodes?.[preferredProvider]) {
-            upstreamPlanCode = matched.providerPlanCodes[preferredProvider];
+          const resolvedProvider =
+            preferredProvider && preferredProvider !== 'auto'
+              ? preferredProvider
+              : (await getPrimaryProviderForService('data')) || '';
+          if (resolvedProvider && matched.providerPlanCodes?.[resolvedProvider]) {
+            upstreamPlanCode = matched.providerPlanCodes[resolvedProvider];
           }
           if (typeof matched.costPriceNgn === 'number' && matched.costPriceNgn > 0) {
             costNgn = matched.costPriceNgn;
