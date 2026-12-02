@@ -99,6 +99,11 @@ export interface DeveloperSettleResponse {
 export interface DeveloperBalanceResponse {
   userId: string;
   totalUsdc: number;
+  totalUsd?: number;
   breakdown: Record<string, number>;
+  assetBreakdown?: Record<string, Record<string, number>>;
+  ngnBalance?: number;
+  cngnBalance?: number;
+  enabledNetworks?: string[];
   currency: 'USD';
 }

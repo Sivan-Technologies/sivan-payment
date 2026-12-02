@@ -206,6 +206,8 @@ export async function developerKeysRoutes(app: FastifyInstance) {
       defaultNetwork?: string;
       chains?: Array<{ chain: string; enabled: boolean }>;
       disabledTools?: string[];
+      showNgnInBalance?: boolean;
+      showCngnInBalance?: boolean;
     }) || {};
     const actor = (request as any).adminActor?.email || (request as any).adminActor?.role || 'superadmin';
     const controls = await mcpControlsService.updateControls(body, actor);
