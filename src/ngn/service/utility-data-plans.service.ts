@@ -76,10 +76,11 @@ let lastCacheTime = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export const updateDataPlanSchema = z.object({
+  id: z.string().optional(),
   bundleSize: z.string().min(1, 'bundleSize is required'),
-  costPriceNgn: z.number().int().min(0, 'Cost price cannot be negative').optional(),
-  markupNgn: z.number().int().min(0, 'Markup cannot be negative').optional(),
-  amountNgn: z.number().int().min(100, 'Minimum price is 100 NGN').optional(),
+  costPriceNgn: z.number().min(0, 'Cost price cannot be negative').optional(),
+  markupNgn: z.number().min(0, 'Markup cannot be negative').optional(),
+  amountNgn: z.number().min(1, 'Minimum price is 1 NGN').optional(),
   network: z.string().optional().default('all'),
   isActive: z.boolean().optional().default(true),
   planCode: z.string().optional(),
@@ -247,9 +248,15 @@ export async function updateUtilityDataPlans(
     const cleanNet = (input.network || 'all').toLowerCase();
     const cleanVal = (input.validity || '').toLowerCase().replace(/[\s_-]+/g, '');
 
+    const inputCodes = Object.values(input.providerPlanCodes || {}).filter(Boolean).join('_');
     const existing = current.find((p) => {
+      if (input.id && p.id === input.id) return true;
       const sizeMatch = p.bundleSize.toUpperCase().replace(/\s+/g, '') === cleanSize && p.network.toLowerCase() === cleanNet;
       if (!sizeMatch) return false;
+      if (inputCodes) {
+        const pCodes = Object.values(p.providerPlanCodes || {}).filter(Boolean).join('_');
+        if (pCodes && pCodes !== inputCodes) return false;
+      }
       if (cleanVal) {
         const pVal = (p.validity || '').toLowerCase().replace(/[\s_-]+/g, '');
         return pVal === cleanVal || !pVal;
@@ -259,8 +266,12 @@ export async function updateUtilityDataPlans(
 
     const effectiveVal = input.validity ?? existing?.validity;
     const effectiveCleanVal = (effectiveVal || '').toLowerCase().replace(/[\s_-]+/g, '');
-    const key = effectiveCleanVal ? `${cleanSize}_${cleanNet}_${effectiveCleanVal}` : `${cleanSize}_${cleanNet}`;
-    const id = effectiveCleanVal ? `plan_${cleanSize.toLowerCase()}_${cleanNet}_${effectiveCleanVal}` : `plan_${cleanSize.toLowerCase()}_${cleanNet}`;
+    const codeSuffix = inputCodes || Object.values(existing?.providerPlanCodes || {}).filter(Boolean).join('_');
+    const baseKey = effectiveCleanVal ? `${cleanSize}_${cleanNet}_${effectiveCleanVal}` : `${cleanSize}_${cleanNet}`;
+    const key = codeSuffix ? `${baseKey}_${codeSuffix}` : baseKey;
+    const id = input.id || existing?.id || (codeSuffix
+      ? `plan_${cleanSize.toLowerCase()}_${cleanNet}_${effectiveCleanVal || 'std'}_${codeSuffix}`
+      : (effectiveCleanVal ? `plan_${cleanSize.toLowerCase()}_${cleanNet}_${effectiveCleanVal}` : `plan_${cleanSize.toLowerCase()}_${cleanNet}`));
 
     if (existing) {
       const oldVal = (existing.validity || '').toLowerCase().replace(/[\s_-]+/g, '');
