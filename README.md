@@ -166,6 +166,7 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 • Sivan Celo Treasury Vault: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 • Official Attribution Tag: celo_bdb587d550be
 • Confirmed First Tagged Transaction: https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d
+• Live Textile FX Swap (1 USDT to cNGN, Celo Mainnet): https://celoscan.io/tx/0x7af3234a72ece0f0611f6dccf571c781226325eeb96ae30e4eed10fc02de5831
 • Live External Partner Settlement (Errand, Dec 3, 2026): 2,000 cNGN settled to NGN OPay in ~1 minute via https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd
 • Self Protocol Celo Registry: 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944
 • Nigerian Settlement Partners: Nomba and 9PSB (NIBSS / NIP)
