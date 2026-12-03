@@ -577,57 +577,125 @@ export class McpServerEngine {
         }
 
         const apiKey = (process.env.TEXTILE_CREDIT_API_KEY || '').trim();
-        if (!apiKey) {
-          throw new Error('Textile FX is not configured on this environment.');
-        }
-
         const rawSellAmount = BigInt(Math.round(amount * 10 ** sellDef.decimals)).toString();
-        const textileRes = await fetch('https://api.textilecredit.com/v2/rfq/request', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            chainId,
-            sellToken: sellDef.address,
-            buyToken: CELO_CNGN_ASSET.address,
-            sellAmount: rawSellAmount,
-            taker: takerAddress,
-          }),
-          signal: AbortSignal.timeout(10000),
-        });
 
-        const data: any = await textileRes.json();
-        if (!textileRes.ok || !data?.data?.transactions?.swap) {
-          throw new Error(
-            data?.error?.message || 'Textile market makers could not quote this USDT/USDC to cNGN swap.'
-          );
+        // 1. Try firm RFQ request first when TEXTILE_CREDIT_API_KEY and explicit takerAddress are present
+        let data: any = null;
+        if (apiKey && args.takerAddress) {
+          try {
+            const textileRes = await fetch('https://api.textilecredit.com/v2/rfq/request', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: JSON.stringify({
+                chainId,
+                sellToken: sellDef.address,
+                buyToken: CELO_CNGN_ASSET.address,
+                sellAmount: rawSellAmount,
+                taker: takerAddress,
+              }),
+              signal: AbortSignal.timeout(10000),
+            });
+            data = await textileRes.json().catch(() => null);
+            if (textileRes.ok && data?.data?.transactions?.swap) {
+              const q = data.data.quote;
+              const outputCngn = Number(q.buyAmount) / 1e6;
+              return {
+                status: 'QUOTE_READY',
+                source: 'Textile FX RFQ v2 (Firm Quote)',
+                rfqId: data.data.rfqId,
+                quote: {
+                  fromToken,
+                  toToken: 'cNGN',
+                  inputAmount: amount,
+                  outputAmount: outputCngn,
+                  rate: outputCngn / amount,
+                  reactor: q.reactor || '0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3',
+                  expiresAt: q.expiresAt,
+                },
+                transactions: data.data.transactions,
+                nextSteps: [
+                  '1. Approve quote.reactor for the sell token amount (never send a bare ERC-20 transfer to LimitOrderReactor).',
+                  '2. Sign and broadcast transactions.swap from takerAddress on Celo Mainnet.',
+                  '3. Call sivan_swap_to_cngn_submit with rfqId and txHash before quote.expiresAt.',
+                  '4. Use the resulting cNGN with sivan_cngn_payout_intent or sivan_cngn_utility_intent.',
+                ],
+              };
+            }
+          } catch {
+            // Fall through to keyless Textile FX /v2/rfq/preview
+          }
         }
 
-        const q = data.data.quote;
-        const outputCngn = Number(q.buyAmount) / 1e6;
-
-        return {
-          status: 'QUOTE_READY',
-          rfqId: data.data.rfqId,
-          quote: {
-            fromToken,
-            toToken: 'cNGN',
-            inputAmount: amount,
-            outputAmount: outputCngn,
-            rate: outputCngn / amount,
-            reactor: q.reactor || '0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3',
-            expiresAt: q.expiresAt,
-          },
-          transactions: data.data.transactions,
-          nextSteps: [
-            '1. Approve quote.reactor for the sell token amount (never send a bare ERC-20 transfer to LimitOrderReactor).',
-            '2. Sign and broadcast transactions.swap from takerAddress on Celo Mainnet.',
-            '3. Call sivan_swap_to_cngn_submit with rfqId and txHash before quote.expiresAt.',
-            '4. Use the resulting cNGN with sivan_cngn_payout_intent or sivan_cngn_utility_intent.',
-          ],
+        // 2. Keyless Textile FX /v2/rfq/preview fallback (exact live Celo maker rate)
+        const fetchPreview = async (sellRaw: string) => {
+          const res = await fetch('https://api.textilecredit.com/v2/rfq/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chainId,
+              sellToken: sellDef.address,
+              buyToken: CELO_CNGN_ASSET.address,
+              sellAmount: sellRaw,
+            }),
+            signal: AbortSignal.timeout(10000),
+          });
+          return (await res.json().catch(() => null)) as any;
         };
+
+        const previewFull = await fetchPreview(rawSellAmount);
+        if (previewFull?.data?.status === 'preview' && previewFull?.data?.buyAmount) {
+          const outputCngn = Number(previewFull.data.buyAmount) / 1e6;
+          return {
+            status: 'PREVIEW_RATE',
+            source: 'Textile FX RFQ v2 (/v2/rfq/preview)',
+            quote: {
+              fromToken,
+              toToken: 'cNGN',
+              inputAmount: amount,
+              outputAmount: outputCngn,
+              rate: Math.round((outputCngn / amount) * 1e6) / 1e6,
+              feeAmountRaw: previewFull.data.feeAmount || '0',
+              availableSellAmount: previewFull.data.availableSellAmount
+                ? Number(previewFull.data.availableSellAmount) / 10 ** sellDef.decimals
+                : undefined,
+            },
+            note: 'Live Textile FX Celo rate. Provide takerAddress to receive an executable swap transaction.',
+          };
+        }
+
+        // 3. If requested amount exceeds current maker liquidity, query 1-unit spot preview
+        const oneUnitRaw = BigInt(10 ** sellDef.decimals).toString();
+        const previewOne = await fetchPreview(oneUnitRaw);
+        if (previewOne?.data?.status === 'preview' && previewOne?.data?.buyAmount) {
+          const unitRate = Number(previewOne.data.buyAmount) / 1e6;
+          const avail = previewFull?.data?.availableSellAmount || previewOne?.data?.availableSellAmount;
+          const availTokens = avail ? Number(avail) / 10 ** sellDef.decimals : undefined;
+          return {
+            status: 'PREVIEW_SPOT_RATE',
+            source: 'Textile FX RFQ v2 (/v2/rfq/preview)',
+            quote: {
+              fromToken,
+              toToken: 'cNGN',
+              inputAmount: amount,
+              estimatedOutputAmount: Math.round(unitRate * amount * 1e6) / 1e6,
+              rate: unitRate,
+              feeAmountRaw: previewOne.data.feeAmount || '0',
+              availableSellAmount: availTokens,
+            },
+            note: availTokens !== undefined
+              ? `Live Textile FX rate (${unitRate.toFixed(2)} cNGN/${fromToken}). Current instant maker liquidity is ${availTokens} ${fromToken}.`
+              : `Live Textile FX rate (${unitRate.toFixed(2)} cNGN/${fromToken}).`,
+          };
+        }
+
+        throw new Error(
+          data?.error?.message ||
+            previewFull?.data?.reason ||
+            'Textile market makers could not quote this USDT/USDC to cNGN swap.'
+        );
       }
 
       case 'sivan_swap_to_cngn_submit': {
