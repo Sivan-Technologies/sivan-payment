@@ -933,8 +933,24 @@ export class CngnTreasuryBridgeService {
     let accountName = 'SANDBOX TEST RECIPIENT';
     if (input.environment === 'live' || this.deps.resolveAccount) {
       const resolver = this.deps.resolveAccount || resolvePaystackBankAccount;
-      const acct = await resolver(resolvedBank.bankCode, cleanAccount);
-      accountName = acct.accountName;
+      try {
+        const acct = await resolver(resolvedBank.bankCode, cleanAccount);
+        if (!acct?.accountName) {
+          throw new CngnBridgeError(
+            400,
+            'ACCOUNT_NOT_FOUND',
+            'Could not verify bank account number with the selected bank.'
+          );
+        }
+        accountName = acct.accountName;
+      } catch (err: any) {
+        if (err instanceof CngnBridgeError) throw err;
+        throw new CngnBridgeError(
+          400,
+          'ACCOUNT_NOT_FOUND',
+          err?.message || 'Could not verify bank account number with the selected bank.'
+        );
+      }
     }
 
     // Real-time Fraud_engine gate BEFORE creating intent
