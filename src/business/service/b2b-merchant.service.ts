@@ -217,11 +217,48 @@ export class B2bMerchantService {
       ORDER BY m.created_at DESC
     `);
 
+    // Aggregate live cNGN payouts + utilities per partner_key_id so B2B Pilot Partners
+    // table matches Partner Portal and Partners & Devs KPIs.
+    const cngnStatsByPartner = new Map<string, { volumeNgn: number; count: number }>();
+    try {
+      const cngnRes = await pool.query(`
+        SELECT partner_key_id,
+               COALESCE(SUM(vol), 0)::numeric AS volume_ngn,
+               COALESCE(SUM(cnt), 0)::integer AS tx_count
+        FROM (
+          SELECT partner_key_id, SUM(gross_ngn) AS vol, COUNT(*) AS cnt
+          FROM cngn_treasury_payout_intents
+          WHERE environment = 'live' AND status = 'COMPLETED' AND partner_key_id IS NOT NULL
+          GROUP BY partner_key_id
+          UNION ALL
+          SELECT partner_key_id, SUM(total_cngn) AS vol, COUNT(*) AS cnt
+          FROM cngn_utility_intents
+          WHERE environment = 'live' AND status = 'COMPLETED' AND partner_key_id IS NOT NULL
+          GROUP BY partner_key_id
+        ) sub
+        GROUP BY partner_key_id
+      `);
+      for (const r of cngnRes.rows) {
+        if (r.partner_key_id) {
+          cngnStatsByPartner.set(String(r.partner_key_id), {
+            volumeNgn: Number(r.volume_ngn || 0),
+            count: Number(r.tx_count || 0),
+          });
+        }
+      }
+    } catch {
+      // cNGN tables may not exist in isolated unit tests
+    }
+
     return Promise.all(
       res.rows.map(async (row) => {
         const liveApp = await db.getSystemSetting<any>(`merchant_live_app:${row.id}`).catch(() => null);
+        const mapped = this.mapMerchantRow(row);
+        const cngn = cngnStatsByPartner.get(mapped.id);
         return {
-          ...this.mapMerchantRow(row),
+          ...mapped,
+          totalVolumeNgn: mapped.totalVolumeNgn + (cngn?.volumeNgn || 0),
+          totalDealsCount: mapped.totalDealsCount + (cngn?.count || 0),
           maskedKey: row.masked_key || undefined,
           publicKey: row.public_key || undefined,
           liveApplication: liveApp || null,
