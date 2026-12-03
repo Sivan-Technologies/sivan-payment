@@ -1056,12 +1056,25 @@ export class CngnTreasuryBridgeService {
 
   public async listIntents(limit = 50): Promise<CngnPayoutIntentRecord[]> {
     await this.ensureSchema();
+    const nowMs = Date.now();
     const pool = this.getPool();
     if (!pool) {
+      for (const r of this.memoryIntents.values()) {
+        if (r.status === 'AWAITING_CNGN' && Date.parse(r.expiresAt) < nowMs) {
+          r.status = 'EXPIRED';
+        }
+      }
       return Array.from(this.memoryIntents.values())
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit);
     }
+    await pool
+      .query(
+        `UPDATE cngn_treasury_payout_intents
+         SET status = 'EXPIRED'
+         WHERE status = 'AWAITING_CNGN' AND expires_at < NOW()`
+      )
+      .catch(() => undefined);
     const res = await pool.query(
       'SELECT * FROM cngn_treasury_payout_intents ORDER BY created_at DESC LIMIT $1',
       [Math.min(Math.max(1, limit), 200)]
