@@ -35,12 +35,13 @@ First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a793
 
 1. Track 1 . Stablecoin Corridors (Textile FX)
 • Brief: Build an agent that moves money across currencies for a named person or business, converting on Textile FX between USDT and cNGN.
-• Sivan Implementation: Sivan Freelancer Settlement Agent. Receives USDT or USDC from global clients, locks funds in milestone vaults, converts via Textile FX RFQ to cNGN, and pays African contractors directly in cNGN or physical Naira into their Nigerian bank account in under 1 to 2 minutes via NIBSS / NIP rails.
-• Attribution Tag: Every Celo Mainnet transaction appends `celo_bdb587d550be` via `@celo/attribution-tags` (ERC-8021 calldata suffix).
-• Key Code Files:
-  - `src/wallets/celo/textile-fx.service.ts`: RFQ quoting and redemption logic.
-  - `src/offramp/api/celo-cashout.routes.ts`: Off-ramp endpoints and 1:1 cNGN redemption.
-  - `src/wallets/celo/celo-tx-builder.ts`: Calldata tag builder attaching `celo_bdb587d550be`.
+• Sivan Implementation: Sivan Freelancer Settlement Agent. Textile FX's direct Celo Mainnet corridor is USDT <-> cNGN via the Textile FX Reactor (`0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`, confirmed in live tx `0x7af3234a...5831` and live `/api/v1/cashout/swap-quote`). For USDC holders, Sivan routes a 2-leg conversion (`USDC -> USDT -> cNGN`) before settling physical Naira into Nigerian bank accounts in under 1 to 2 minutes via Nomba and 9PSB (NIBSS / NIP).
+• Attribution Tag: Every Sivan Celo Mainnet transaction appends `celo_bdb587d550be` via `@celo/attribution-tags` (ERC-8021 calldata suffix).
+• Live Code Files:
+  - `src/offramp/api/celo-cashout.routes.ts` (Lines 55-576): Live Textile FX RFQ endpoints (`/api/v1/swap/rfq`, `/api/v1/swap/rfq/:id/submit`, `/api/v1/cashout/swap-quote`, `/api/v1/cashout/quote`) using Reactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`.
+  - `src/offramp/service/cngn-treasury-bridge.service.ts`: Live cNGN payout intents, on-chain deposit verification, and Nomba/9PSB NIBSS bank settlement.
+  - `src/banking-rail/adapters/nomba.adapter.ts` (Line 98) and `src/banking-rail/adapters/ninepsb.adapter.ts` (Line 46): Live Nigerian NIBSS/NIP banking rail adapters (Nomba and 9PSB; not Busha).
+  - `src/wallets/celo/celo-tx-builder.ts` (Lines 9-18): `attachCeloAttributionTag` appending `celo_bdb587d550be` via `toDataSuffix`.
 
 2. Track 3 . Self Agent ID: Verified Agent Payments (Self)
 • Brief: Build a service that checks an agent's Self Agent ID proof before it serves, pays, or limits that agent.
@@ -118,7 +119,15 @@ Simulates an unverified bot attempting an action of $100 USD and demonstrates th
 
 Verifies Celo Mainnet cNGN payout intent creation, replay protection, underpayment rejection, multi-route float fallback (Nomba / 9PSB), and 400 ACCOUNT_NOT_FOUND handling.
 
-### 4. Verify Live Quoting via HTTP API
+### 4. Reproduce On-Chain Proofs & Live Textile FX Quote in One Command
+
+```bash
+./node_modules/.bin/tsx scripts/verify-celo-proofs.ts
+```
+
+Fetches a live `1 USDT -> cNGN` Textile FX quote from `https://api.sivantech.online/api/v1/cashout/swap-quote`, queries all 4 Celo Mainnet transactions on Blockscout, and verifies the `celo_bdb587d550be` ERC-8021 calldata suffix.
+
+### 5. Verify Live Quoting via HTTP API
 
 Query the Celo cNGN 1:1 quote:
 ```bash
@@ -160,14 +169,20 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 
 ## Verification & On-Chain Proof
 
+### Verified Celo Mainnet Transactions
+
+| Purpose / Rail | Transaction Hash | Block | Target Contract / Address | ERC-8021 Tag in Calldata |
+| :--- | :--- | :--- | :--- | :--- |
+| First ERC-8021 Tagged Tx | [0xc339a4...357d](https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d) | 83391488 | `0x83ecb9f40BFAC6Cca29A6a96CAB928fa32599878` | `celo_bdb587d550be` (Verified) |
+| Textile FX Swap (1 USDT to cNGN) | [0x7af323...5831](https://celoscan.io/tx/0x7af3234a72ece0f0611f6dccf571c781226325eeb96ae30e4eed10fc02de5831) | 84210735 | `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3` (Textile Reactor) | `celo_bdb587d550be` (Verified) |
+| cNGN Utility (200 cNGN MTN Airtime) | [0xd12f0b...7799](https://celoscan.io/tx/0xd12f0b08bdc8e7f1737f2f61701017748b1151ec66c2318fb128e0b4b8667799) | 84297032 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |
+| External Partner (Errand: 2,000 cNGN -> NGN 1,850 OPay) | [0xe68f82...c0dd](https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd) | 84402617 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | External partner wallet |
+
 • ERC-8004 Registry (Celo Mainnet): https://8004scan.io/agents/celo/10089
 • Agent Portal & Live Smart Receipt: https://agent.sivantech.online
 • Developer API & MCP Docs: https://docs.sivantech.online
 • Sivan Celo Treasury Vault: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 • Official Attribution Tag: celo_bdb587d550be
-• Confirmed First Tagged Transaction: https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d
-• Live Textile FX Swap (1 USDT to cNGN, Celo Mainnet): https://celoscan.io/tx/0x7af3234a72ece0f0611f6dccf571c781226325eeb96ae30e4eed10fc02de5831
-• Live External Partner Settlement (Errand, Dec 3, 2026): 2,000 cNGN settled to NGN OPay in ~1 minute via https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd
 • Self Protocol Celo Registry: 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944
 • Nigerian Settlement Partners: Nomba and 9PSB (NIBSS / NIP)
 • Public GitHub Organization: https://github.com/Sivan-Technologies
