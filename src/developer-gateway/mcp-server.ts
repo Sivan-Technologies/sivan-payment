@@ -555,7 +555,9 @@ export class McpServerEngine {
       case 'sivan_swap_to_cngn_quote': {
         const fromToken = String(args.fromToken || '').toUpperCase();
         const amount = Number(args.amount);
-        const takerAddress = String(args.takerAddress || '').trim();
+        const takerAddress =
+          String(args.takerAddress || '').trim() ||
+          (process.env.SIVAN_CELO_AGENT_ADDRESS || '0x46eFfe0409BFE99b0435e7bb7219DC6586612345').trim();
         const chainId = Number(args.chainId || 42220);
 
         const SELL_TOKENS: Record<string, { address: string; decimals: number }> = {
