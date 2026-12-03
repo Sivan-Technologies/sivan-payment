@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireDeveloperApiKey, type DeveloperAuthContext } from '../../developer-gateway/apiKeyAuth.js';
 import { developerKeysService } from '../../developer-gateway/developer-keys.service.js';
@@ -10,6 +11,7 @@ import {
 } from '../service/cngn-treasury-bridge.service.js';
 import { cngnUtilitiesService, CELO_CNGN_MAINNET } from '../service/cngn-utilities.service.js';
 import { b2bMerchantService } from '../../business/service/b2b-merchant.service.js';
+import { sendEmail } from '../../notifications/email.service.js';
 
 function handleBridgeError(reply: FastifyReply, err: any) {
   if (err instanceof CngnBridgeError) {
@@ -326,6 +328,7 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
       approvedWallets?: string[];
       dailyCapNgn?: number;
       useCaseSummary?: string;
+      approvalMessage?: string;
     };
   }>('/api/admin/cngn-bridge/partners/:keyId/approve-tier1', async (request, reply) => {
     try {
@@ -338,6 +341,7 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
         throw new CngnBridgeError(400, 'BAD_REQUEST', 'developerName and projectName are required.');
       }
       const settings = await cngnTreasuryBridgeService.getSettings();
+      const cleanMessage = body.approvalMessage ? String(body.approvalMessage).trim() : null;
       const profile = await cngnTreasuryBridgeService.upsertPartnerProfile({
         partnerKeyId: request.params.keyId,
         developerName: body.developerName,
@@ -349,8 +353,73 @@ export async function cngnTreasuryBridgeRoutes(app: FastifyInstance) {
         dailyCapNgn: Number(body.dailyCapNgn || settings.defaultPartnerDailyCapNgn),
         partnerStatus: 'active',
         useCaseSummary: body.useCaseSummary || null,
+        approvalMessage: cleanMessage,
         approvedBy: actor,
       });
+
+      // Best-effort real-time email + partner.approved webhook notification
+      (async () => {
+        try {
+          const merchantInfo = await b2bMerchantService.getMerchantProfile(request.params.keyId).catch(() => null);
+          const merchant = merchantInfo?.merchant;
+          const recipientEmail = merchant?.email || (body.developerName.includes('@') ? body.developerName.trim() : '');
+          const walletSummary = profile.approvedWallets.length > 0
+            ? profile.approvedWallets.join(', ')
+            : 'Any Celo Wallet (open multi-wallet mode)';
+          if (recipientEmail) {
+            const customNoteBlock = cleanMessage ? `\nNote from Sivan Admin:\n${cleanMessage}\n` : '';
+            await sendEmail({
+              to: recipientEmail,
+              subject: `Sivan Partner Portal . Live Tier ${profile.kycTier} Approved (${profile.projectName})`,
+              text: [
+                `Hello ${profile.projectName},`,
+                '',
+                `Your Sivan Partner account has been approved for Live Production (Tier ${profile.kycTier}).`,
+                '',
+                `Approved Limits:`,
+                `- Daily Cap: ${profile.dailyCapNgn.toLocaleString()} NGN / day`,
+                `- Per-Transaction Payout Range: ${settings.minPerTxNgn.toLocaleString()} NGN to ${settings.maxPerTxNgn.toLocaleString()} NGN`,
+                `- Allowed Celo Wallets: ${walletSummary}`,
+                customNoteBlock,
+                `You can view your live credentials and limits at https://partners.sivantech.online/dashboard`,
+                '',
+                `Need help? Contact support@sivantech.online`,
+              ].join('\n'),
+            });
+          }
+          if (merchant?.webhookUrl) {
+            const eventPayload = JSON.stringify({
+              event: 'partner.approved',
+              timestamp: new Date().toISOString(),
+              data: {
+                partnerKeyId: profile.partnerKeyId,
+                projectName: profile.projectName,
+                kycTier: profile.kycTier,
+                dailyCapNgn: profile.dailyCapNgn,
+                minPayoutNgn: settings.minPerTxNgn,
+                maxPayoutNgn: settings.maxPerTxNgn,
+                approvedWallets: profile.approvedWallets,
+                approvalMessage: cleanMessage,
+                updatedAt: profile.updatedAt,
+              },
+            });
+            const sig = merchant.webhookSecret
+              ? crypto.createHmac('sha256', merchant.webhookSecret).update(eventPayload).digest('hex')
+              : '';
+            await fetch(merchant.webhookUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(sig ? { 'x-sivan-signature': sig } : {}),
+              },
+              body: eventPayload,
+            });
+          }
+        } catch (notifyErr) {
+          console.warn('[cngn-bridge] Partner approval notification warning:', notifyErr);
+        }
+      })();
+
       return reply.send({ success: true, partner: profile });
     } catch (err) {
       return handleBridgeError(reply, err);

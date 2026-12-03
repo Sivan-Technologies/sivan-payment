@@ -118,6 +118,7 @@ export interface CngnPartnerKycProfile {
   dailyCapNgn: number;
   partnerStatus: 'pending' | 'active' | 'suspended';
   useCaseSummary?: string | null;
+  approvalMessage?: string | null;
   approvedBy?: string | null;
   updatedAt: string;
 }
@@ -345,9 +346,11 @@ export class CngnTreasuryBridgeService {
         daily_cap_ngn NUMERIC(18,2) NOT NULL DEFAULT 100000,
         partner_status TEXT NOT NULL DEFAULT 'pending',
         use_case_summary TEXT,
+        approval_message TEXT,
         approved_by TEXT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE cngn_partner_kyc_profiles ADD COLUMN IF NOT EXISTS approval_message TEXT;
 
       CREATE TABLE IF NOT EXISTS cngn_treasury_payout_intents (
         id TEXT PRIMARY KEY,
@@ -706,8 +709,8 @@ export class CngnTreasuryBridgeService {
       `INSERT INTO cngn_partner_kyc_profiles (
          partner_key_id, developer_name, project_name, kyc_tier,
          self_nullifier_hash, hosted_kyc_ref_id, approved_wallets,
-         daily_cap_ngn, partner_status, use_case_summary, approved_by, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+         daily_cap_ngn, partner_status, use_case_summary, approval_message, approved_by, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW())
        ON CONFLICT (partner_key_id) DO UPDATE SET
          developer_name = EXCLUDED.developer_name,
          project_name = EXCLUDED.project_name,
@@ -718,6 +721,7 @@ export class CngnTreasuryBridgeService {
          daily_cap_ngn = EXCLUDED.daily_cap_ngn,
          partner_status = EXCLUDED.partner_status,
          use_case_summary = EXCLUDED.use_case_summary,
+         approval_message = EXCLUDED.approval_message,
          approved_by = EXCLUDED.approved_by,
          updated_at = NOW()`,
       [
@@ -731,6 +735,7 @@ export class CngnTreasuryBridgeService {
         normalized.dailyCapNgn,
         normalized.partnerStatus,
         normalized.useCaseSummary || null,
+        normalized.approvalMessage || null,
         normalized.approvedBy || null,
       ]
     );
@@ -755,6 +760,7 @@ export class CngnTreasuryBridgeService {
       dailyCapNgn: Number(r.daily_cap_ngn),
       partnerStatus: r.partner_status,
       useCaseSummary: r.use_case_summary,
+      approvalMessage: r.approval_message || null,
       approvedBy: r.approved_by,
       updatedAt: new Date(r.updated_at).toISOString(),
     };
@@ -776,6 +782,7 @@ export class CngnTreasuryBridgeService {
       dailyCapNgn: Number(r.daily_cap_ngn),
       partnerStatus: r.partner_status,
       useCaseSummary: r.use_case_summary,
+      approvalMessage: r.approval_message || null,
       approvedBy: r.approved_by,
       updatedAt: new Date(r.updated_at).toISOString(),
     }));

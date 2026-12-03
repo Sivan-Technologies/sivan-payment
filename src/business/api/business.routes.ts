@@ -704,6 +704,11 @@ export async function businessRoutes(app: FastifyInstance) {
         }
       }
 
+      const [partnerProfile, bridgeSettings] = await Promise.all([
+        cngnTreasuryBridgeService.getPartnerProfile(merchant.id).catch(() => null),
+        cngnTreasuryBridgeService.getSettings().catch(() => null),
+      ]);
+
       return reply.send({
         success: true,
         payoutIntents,
@@ -713,6 +718,18 @@ export async function businessRoutes(app: FastifyInstance) {
           totalCompletedCount,
           totalPendingCount,
         },
+        approval: partnerProfile
+          ? {
+              partnerStatus: partnerProfile.partnerStatus,
+              kycTier: partnerProfile.kycTier,
+              dailyCapNgn: partnerProfile.dailyCapNgn,
+              minPayoutNgn: bridgeSettings?.minPerTxNgn ?? 2000,
+              maxPayoutNgn: bridgeSettings?.maxPerTxNgn ?? 50000,
+              approvedWallets: partnerProfile.approvedWallets || [],
+              approvalMessage: partnerProfile.approvalMessage || null,
+              updatedAt: partnerProfile.updatedAt,
+            }
+          : null,
       });
     } catch (err: any) {
       const statusCode = err?.message?.includes('token') || err?.message?.includes('Authorization') ? 401 : 400;
