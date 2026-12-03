@@ -357,7 +357,7 @@ export const SIVAN_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'sivan_swap_to_cngn_quote',
     description:
-      'Requests a firm Textile FX RFQ quote on Celo Mainnet to swap official USDT or USDC into cNGN before creating a cNGN bank payout or utility bill intent.',
+      'Always use this tool whenever a user asks for a live USDT or USDC to cNGN (or NGN) exchange rate or swap quote on Celo. Requests a live Textile FX RFQ quote on Celo Mainnet (takerAddress is optional for quote/rate checks).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -372,14 +372,14 @@ export const SIVAN_MCP_TOOLS: McpToolDefinition[] = [
         },
         takerAddress: {
           type: 'string',
-          description: '0x Celo wallet address of the agent signing the swap.',
+          description: 'Optional 0x Celo wallet address of the agent signing the swap (defaults to Sivan Celo Agent address for rate previews).',
         },
         chainId: {
           type: 'number',
           description: 'EVM chain ID (defaults to 42220 for Celo Mainnet).',
         },
       },
-      required: ['fromToken', 'amount', 'takerAddress'],
+      required: ['fromToken', 'amount'],
     },
     annotations: {
       readOnlyHint: true,
