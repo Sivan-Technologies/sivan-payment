@@ -135,7 +135,10 @@ export async function developerKeysRoutes(app: FastifyInstance) {
     }
     try {
       const check = await checkAgentHumanProof(agentKeyOrAddress);
-      return { success: true, check };
+      const safeCheck = JSON.parse(
+        JSON.stringify(check, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+      );
+      return { success: true, check: safeCheck };
     } catch (err: any) {
       return reply.code(500).send({
         success: false,
