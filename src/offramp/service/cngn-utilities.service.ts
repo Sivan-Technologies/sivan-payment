@@ -499,12 +499,25 @@ export class CngnUtilitiesService {
   public async listUtilityIntents(limit = 30): Promise<CngnUtilityIntentRecord[]> {
     await this.ensureSchema();
     const safeLimit = Math.min(Math.max(1, Number(limit) || 30), 100);
+    const nowMs = Date.now();
     const pool = this.getPool();
     if (!pool) {
+      for (const r of this.memoryIntents.values()) {
+        if (r.status === 'AWAITING_CNGN' && Date.parse(r.expiresAt) < nowMs) {
+          r.status = 'EXPIRED';
+        }
+      }
       return Array.from(this.memoryIntents.values())
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
         .slice(0, safeLimit);
     }
+    await pool
+      .query(
+        `UPDATE cngn_utility_intents
+         SET status = 'EXPIRED'
+         WHERE status = 'AWAITING_CNGN' AND expires_at < NOW()`
+      )
+      .catch(() => undefined);
     const res = await pool.query(
       'SELECT * FROM cngn_utility_intents ORDER BY created_at DESC LIMIT $1',
       [safeLimit]
