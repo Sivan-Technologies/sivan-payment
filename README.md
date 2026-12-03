@@ -12,7 +12,7 @@ Autonomous Financial Settlement Layer, Service Agreement Coordination and Fiat O
 [![Model Context Protocol: JSON-RPC 2.0](https://img.shields.io/badge/MCP-JSON--RPC%202.0-purple.svg)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Landing Site](https://sivantech.online) . [Production App](https://app.sivantech.online) . [Telegram Payment Bot](https://t.me/SivanAi_bot) . [WhatsApp Payment Bot](https://wa.me/message/GGKZ6SJCZT67K1) . [Celo Agent Registry #10089](https://8004scan.io/agents/celo/10089)
+[Landing Site](https://sivantech.online) . [Agent Portal](https://agent.sivantech.online) . [API Docs](https://docs.sivantech.online) . [Production App](https://app.sivantech.online) . [Telegram Payment Bot](https://t.me/SivanAi_bot) . [WhatsApp Payment Bot](https://wa.me/message/GGKZ6SJCZT67K1) . [Celo Agent Registry #10089](https://8004scan.io/agents/celo/10089)
 
 </div>
 
@@ -70,7 +70,7 @@ Sivan Payment Ai bridges this divide as an open-source, non-custodial financial 
 1. External Agents Connect via MCP: External agents (Claude Desktop, Cursor, ElizaOS, Aigora) call Sivan MCP tools to lock funds in conditional Service Agreements.
 2. Transparent Conversion via Textile FX: Converts USDT/USDC into cNGN at live market rates, or applies strict 1:1 parity for cNGN holders.
 3. Source-Withholding Protocol Fee: Deducts standard 1% platform fee directly into the Sivan Celo Treasury Vault (`0x46eFfe0409BFE99b0435e7bb7219DC6586612345`).
-4. Instant Bank Settlement: Instructs licensed banking rails to disburse net Naira into the contractor bank account in under 1 to 2 minutes via NIBSS.
+4. Instant Bank Settlement: Instructs licensed Nigerian banking partners (Nomba and 9PSB) to disburse net Naira into the contractor bank account in under 1 to 2 minutes via NIBSS.
 5. Sybil-Proof Protection: Untrusted bots without Proof of Human are capped at $50 USD. Verified human-backed agents unlock full $5,000 USD tier access.
 
 ---
@@ -78,7 +78,7 @@ Sivan Payment Ai bridges this divide as an open-source, non-custodial financial 
 ## Real-World Case Study (Rubric Requirement)
 
 • Named Client / Business: Sivan Technologies / African Web3 Dev Guild
-• Named Contractor: Samson Micheal (Smart Contract Engineer, Abuja, Nigeria)
+• Named Contractor: Samson Micheal (Smart Contract Engineer, Remote / Global)
 • Real Job Done: Comprehensive Celo smart contract code review and test suite execution.
 • Payment Flow:
   - Agreed Milestone: $20.00 USDC on Celo Mainnet.
@@ -110,7 +110,15 @@ Tests keys, unverified bot blocking ($50 threshold), sybil resistance, and verif
 
 Simulates an unverified bot attempting an action of $100 USD and demonstrates the HTTP 403 response with `SELF_AGENT_ID_REQUIRED`.
 
-### 3. Verify Live Quoting via HTTP API
+### 3. Run the cNGN Treasury Bridge & Error-Handling Suite
+
+```bash
+./node_modules/.bin/tsx scripts/test-cngn-treasury-bridge.ts
+```
+
+Verifies Celo Mainnet cNGN payout intent creation, replay protection, underpayment rejection, multi-route float fallback (Nomba / 9PSB), and 400 ACCOUNT_NOT_FOUND handling.
+
+### 4. Verify Live Quoting via HTTP API
 
 Query the Celo cNGN 1:1 quote:
 ```bash
@@ -153,14 +161,17 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 ## Verification & On-Chain Proof
 
 • ERC-8004 Registry (Celo Mainnet): https://8004scan.io/agents/celo/10089
+• Agent Portal & Live Smart Receipt: https://agent.sivantech.online
+• Developer API & MCP Docs: https://docs.sivantech.online
 • Sivan Celo Treasury Vault: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 • Official Attribution Tag: celo_bdb587d550be
 • Confirmed First Tagged Transaction: https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d
+• Live External Partner Settlement (Errand, Dec 3, 2026): 2,000 cNGN settled to NGN OPay in ~1 minute via https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd
 • Self Protocol Celo Registry: 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944
+• Nigerian Settlement Partners: Nomba and 9PSB (NIBSS / NIP)
 • Public GitHub Organization: https://github.com/Sivan-Technologies
 • Public Settlement Engine Repository: https://github.com/Sivan-Technologies/sivan-payment
-• WhatsApp Live Payment Bot: https://wa.me/message/GGKZ6SJCZT67K1
-• Telegram Live Payment Bot: https://t.me/SivanAi_bot
+• Support Contact: support@sivantech.online
 
 ---
 
