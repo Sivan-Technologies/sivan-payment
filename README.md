@@ -42,6 +42,8 @@ First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a793
   - `src/offramp/service/cngn-treasury-bridge.service.ts`: Live cNGN payout intents, on-chain deposit verification, and Nomba/9PSB NIBSS bank settlement.
   - `src/banking-rail/adapters/nomba.adapter.ts` (Line 98) and `src/banking-rail/adapters/ninepsb.adapter.ts` (Line 46): Live Nigerian NIBSS/NIP banking rail adapters (Nomba and 9PSB; not Busha).
   - `src/wallets/celo/celo-tx-builder.ts` (Lines 9-18): `attachCeloAttributionTag` appending `celo_bdb587d550be` via `toDataSuffix`.
+  - `src/security/x402-facilitator.service.ts` (Lines 72-259): x402 V2 challenge builder (`payTo: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345`), `PAYMENT-SIGNATURE` parser, and `api.x402.celo.org/settle` client.
+  - `src/developer-gateway/developer-gateway.routes.ts` (Lines 74-197): Live HTTP `402` challenge & `PAYMENT-SIGNATURE` settlement route at `/api/v1/agent/x402`.
 
 2. Track 3 . Self Agent ID: Verified Agent Payments (Self)
 • Brief: Build a service that checks an agent's Self Agent ID proof before it serves, pays, or limits that agent.
@@ -127,7 +129,15 @@ Verifies Celo Mainnet cNGN payout intent creation, replay protection, underpayme
 
 Fetches a live `1 USDT -> cNGN` Textile FX quote from `https://api.sivantech.online/api/v1/cashout/swap-quote`, queries all 4 Celo Mainnet transactions on Blockscout, and verifies the `celo_bdb587d550be` ERC-8021 calldata suffix.
 
-### 5. Verify Live Quoting via HTTP API
+### 5. Verify Live HTTP 402 x402 Challenge Endpoint
+
+```bash
+curl -i https://api.sivantech.online/api/v1/agent/x402
+```
+
+Returns `HTTP/2 402` with `x402-version: 2`, `payment-required` header, `payTo: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345`, `network: eip155:42220`, `agentId: 10089`, and `attributionTag: celo_bdb587d550be`.
+
+### 6. Verify Live Quoting via HTTP API
 
 Query the Celo cNGN 1:1 quote:
 ```bash
