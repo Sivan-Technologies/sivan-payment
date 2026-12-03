@@ -244,6 +244,27 @@ async function run() {
   const chosenRail = await multiSvc.selectPayoutProvider(multiSettings, 20000);
   assert.equal(chosenRail, '9psb');
 
+  // 10. Invalid / unresolvable account number returns 400 ACCOUNT_NOT_FOUND instead of 500
+  const invalidAcctSvc = new CngnTreasuryBridgeService({
+    useMemoryStore: true,
+    resolveAccount: async () => {
+      throw new Error('Could not resolve account name. Check the account number and bank code.');
+    },
+  });
+  await assert.rejects(
+    () =>
+      invalidAcctSvc.createPayoutIntent({
+        environment: 'sandbox',
+        cngnAmount: 2000,
+        bankName: 'OPay',
+        accountNumber: '0000000000',
+      }),
+    (e: any) =>
+      e instanceof CngnBridgeError &&
+      e.statusCode === 400 &&
+      e.code === 'ACCOUNT_NOT_FOUND'
+  );
+
   console.log('ALL_CNGN_BRIDGE_SECURITY_TESTS_PASSED');
 }
 
