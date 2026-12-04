@@ -163,7 +163,32 @@ export async function getProviderHealth() {
   const [nombaRes, psbRes, textileRes, celoRes, x402Res] = await Promise.all([
     nombaAdapter.health().catch((e: any) => ({ status: 'degraded' as const, latencyMs: 0, detail: e?.message || 'Nomba error' })),
     ninePsbAdapter.health().catch((e: any) => ({ status: 'degraded' as const, latencyMs: 0, detail: e?.message || '9PSB error' })),
-    probeFetchHealth('https://api.textilecredit.com/v2/rfq/preview?fromToken=USDT&toToken=cNGN&amount=1&chainId=42220'),
+    (() => {
+      const textileKey = process.env.TEXTILE_CREDIT_API_KEY;
+      if (!textileKey) {
+        return Promise.resolve({ ok: false, latencyMs: 0, detail: 'TEXTILE_CREDIT_API_KEY not configured' });
+      }
+      const rawBase = (process.env.TEXTILE_CREDIT_API_URL || 'https://api.textilecredit.com/v2')
+        .replace(/\/ramp\/?$/, '')
+        .replace(/\/v2\/?$/, '')
+        .replace(/\/+$/, '');
+      const isTest = textileKey.startsWith('tx_test_');
+      return probeFetchHealth(`${rawBase}/v2/rfq/preview`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${textileKey}`,
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          chainId: isTest ? 97 : 42220,
+          sellToken: isTest ? '0x337610d27c682E347C9cD60BD4b3b107C9d34dDd' : '0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e',
+          buyToken: isTest ? '0x8a078b182bA9649c03982c2a80CDcc81cdc99dA8' : '0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f',
+          sellAmount: '1000000',
+          taker: '0x0000000000000000000000000000000000000001',
+        }),
+      });
+    })(),
     probeFetchHealth(celoRpcUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
