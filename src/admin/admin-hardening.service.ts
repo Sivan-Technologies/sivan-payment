@@ -9,6 +9,8 @@ import { providerCapabilities } from '../providers/provider-routing.js';
 import { BridgeClient } from '../providers/bridge/bridge.client.js';
 import { refreshKycStatus } from '../customers/customers.service.js';
 import { searchTransactionReferences } from '../references/transaction-references.service.js';
+import { NombaBankingRailAdapter } from '../banking-rail/adapters/nomba.adapter.js';
+import { NinePsbBankingRailAdapter } from '../banking-rail/adapters/ninepsb.adapter.js';
 import type { NgnTransferRecord } from '../ngn/types/ngn.types.js';
 
 export const userRestrictionSchema = z.object({
@@ -131,21 +133,122 @@ export async function getActiveRestrictionForUser(userId: string, action: 'onram
   return undefined;
 }
 
+async function probeFetchHealth(url: string, init?: RequestInit): Promise<{ ok: boolean; latencyMs: number; detail?: string }> {
+  const start = Date.now();
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(4000) });
+    return {
+      ok: res.ok,
+      latencyMs: Date.now() - start,
+      detail: res.ok ? `HTTP ${res.status}` : `HTTP ${res.status}`,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - start,
+      detail: err?.message || 'Probe failed',
+    };
+  }
+}
+
 export async function getProviderHealth() {
   const data = await db.read();
   const recentWebhookErrors = (data.auditLogs ?? []).filter((log) => log.severity === 'error' && /webhook|provider|bridge/i.test(log.action + JSON.stringify(log.metadata ?? {}))).slice(-20);
+
+  const nombaAdapter = new NombaBankingRailAdapter();
+  const ninePsbAdapter = new NinePsbBankingRailAdapter();
+  const celoRpcUrl = process.env.CELO_RPC_URL || 'https://forno.celo.org';
+  const x402Url = process.env.X402_FACILITATOR_URL || 'https://api.x402.celo.org';
+
+  const [nombaRes, psbRes, textileRes, celoRes, x402Res] = await Promise.all([
+    nombaAdapter.health().catch((e: any) => ({ status: 'degraded' as const, latencyMs: 0, detail: e?.message || 'Nomba error' })),
+    ninePsbAdapter.health().catch((e: any) => ({ status: 'degraded' as const, latencyMs: 0, detail: e?.message || '9PSB error' })),
+    probeFetchHealth('https://api.textilecredit.com/v2/rfq/preview?fromToken=USDT&toToken=cNGN&amount=1&chainId=42220'),
+    probeFetchHealth(celoRpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }),
+    }),
+    probeFetchHealth(`${x402Url.replace(/\/$/, '')}/supported`),
+  ]);
+
+  const realtimeProviders = [
+    {
+      name: 'nomba',
+      available: nombaAdapter.isConfigured() && nombaRes.status === 'ok',
+      speed: 'instant',
+      reliability: nombaRes.status === 'ok' ? 'high' : 'degraded',
+      rails: ['nibss', 'nip', 'ngn_payout', 'ngn_virtual_account'],
+      currencies: ['NGN'],
+      sourceChains: ['celo', 'base', 'solana'],
+      health: nombaAdapter.isConfigured() ? nombaRes.status : 'unconfigured',
+      latencyMs: nombaRes.latencyMs,
+      detail: nombaRes.detail,
+    },
+    {
+      name: '9psb',
+      available: ninePsbAdapter.isConfigured() && psbRes.status === 'ok',
+      speed: 'instant',
+      reliability: psbRes.status === 'ok' ? 'high' : 'degraded',
+      rails: ['nibss', 'nip', 'ngn_payout', 'ngn_virtual_account'],
+      currencies: ['NGN'],
+      sourceChains: ['celo', 'base', 'solana'],
+      health: ninePsbAdapter.isConfigured() ? psbRes.status : 'unconfigured',
+      latencyMs: psbRes.latencyMs,
+      detail: psbRes.detail,
+    },
+    {
+      name: 'textile_fx',
+      available: textileRes.ok,
+      speed: 'sub-second',
+      reliability: textileRes.ok ? 'high' : 'degraded',
+      rails: ['rfq_swap', 'usdt_to_cngn', 'usdc_to_usdt'],
+      currencies: ['cNGN', 'USDT', 'USDC'],
+      sourceChains: ['celo'],
+      health: textileRes.ok ? 'ok' : 'degraded',
+      latencyMs: textileRes.latencyMs,
+      detail: textileRes.detail,
+    },
+    {
+      name: 'celo_mainnet_rpc',
+      available: celoRes.ok,
+      speed: 'sub-second',
+      reliability: celoRes.ok ? 'high' : 'degraded',
+      rails: ['cngn', 'usdt', 'usdc', 'erc8021'],
+      currencies: ['cNGN', 'USDT', 'USDC', 'CELO'],
+      sourceChains: ['celo'],
+      health: celoRes.ok ? 'ok' : 'degraded',
+      latencyMs: celoRes.latencyMs,
+      detail: celoRes.detail,
+    },
+    {
+      name: 'x402_celo_facilitator',
+      available: x402Res.ok && Boolean(process.env.X402_API_KEY),
+      speed: 'sub-second',
+      reliability: x402Res.ok ? 'high' : 'degraded',
+      rails: ['x402_v2', 'eip3009'],
+      currencies: ['USDC', 'USDT'],
+      sourceChains: ['celo'],
+      health: !process.env.X402_API_KEY ? 'unconfigured' : x402Res.ok ? 'ok' : 'degraded',
+      latencyMs: x402Res.latencyMs,
+      detail: x402Res.detail,
+    },
+  ];
+
+  const legacyProviders = providerCapabilities.map((provider) => ({
+    name: provider.name,
+    available: provider.available,
+    speed: provider.speed,
+    reliability: provider.reliability,
+    rails: provider.destinationPaymentRails,
+    currencies: provider.destinationCurrencies,
+    sourceChains: provider.sourceChains,
+    health: provider.available ? 'configured' : 'unavailable'
+  }));
+
   return {
     generatedAt: nowIso(),
-    providers: providerCapabilities.map((provider) => ({
-      name: provider.name,
-      available: provider.available,
-      speed: provider.speed,
-      reliability: provider.reliability,
-      rails: provider.destinationPaymentRails,
-      currencies: provider.destinationCurrencies,
-      sourceChains: provider.sourceChains,
-      health: provider.available ? 'configured' : 'unavailable'
-    })),
+    providers: [...realtimeProviders, ...legacyProviders],
     bridge: {
       webhookEventsStored: (data.webhookEvents ?? []).filter((event) => event.provider === 'bridge').length,
       recentWebhookErrors,
