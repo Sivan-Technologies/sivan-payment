@@ -379,17 +379,26 @@ export async function notifyWhatsAppDeposit(userId: string, deposit: WalletDepos
       ? targetPhone
       : `whatsapp:${targetPhone.startsWith('+') ? targetPhone : `+${targetPhone.replace(/\D/g, '')}`}`;
 
+    const isCngnDeposit = String(deposit.asset || '').toLowerCase() === 'cngn';
+    const waActions = isCngnDeposit
+      ? [
+          { id: 'act_cashout', title: '🏦 Withdraw cNGN', action: 'CASHOUT' },
+          { id: 'act_transfer', title: '💸 Transfer', action: 'TRANSFER' },
+          { id: 'act_main_menu', title: '⚡ Main Menu', action: 'menu' },
+        ]
+      : [
+          { id: 'act_transfer', title: '💸 Transfer', action: 'TRANSFER' },
+          { id: 'act_cashout', title: '🏦 Withdraw', action: 'CASHOUT' },
+          { id: 'act_agreement', title: '🤝 Agreement', action: 'AGREEMENT' },
+        ];
+
     const waNotifyUrl = rawWaUrl.endsWith('/api/notify') ? rawWaUrl : `${rawWaUrl.replace(/\/$/, '')}/api/notify`;
     const requestBody: Record<string, any> = {
       to: formattedRecipient,
       message: text,
       menuCard: {
         body: text,
-        actions: [
-          { id: 'act_transfer', title: '💸 Transfer', action: 'TRANSFER' },
-          { id: 'act_cashout', title: '🏦 Withdraw', action: 'CASHOUT' },
-          { id: 'act_agreement', title: '🤝 Agreement', action: 'AGREEMENT' },
-        ],
+        actions: waActions,
       },
     };
 
