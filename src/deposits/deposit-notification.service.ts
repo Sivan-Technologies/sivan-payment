@@ -41,6 +41,50 @@ import type { WalletDepositRecord } from '../database/types.js';
  * Guarded by test:deposit-notification, which fails on the words "available",
  * "spendable" and "ready to spend" appearing in a pending message.
  */
+function formatDepositDisplayAsset(asset: string): string {
+  const lower = String(asset || '').toLowerCase();
+  if (lower === 'cngn') return 'cNGN';
+  if (lower === 'cusd') return 'cUSD';
+  return String(asset || '').toUpperCase();
+}
+
+function formatDepositAmountLabel(rawAmount: string | number, asset: string): string {
+  const numVal = Number(rawAmount);
+  const symbol = formatDepositDisplayAsset(asset);
+  if (!Number.isFinite(numVal)) return `${rawAmount} ${symbol}`;
+  const formatted = numVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${formatted} ${symbol}`;
+}
+
+function formatSpendableForDeposit(
+  deposit: WalletDepositRecord,
+  unified?: { balances?: Array<{ asset: string; spendable?: string | number }>; wallets?: Array<{ chain?: string; balances?: Array<{ asset?: string; amount?: string | number; available?: string | number }> }> }
+): string {
+  const lowerAsset = String(deposit.asset || '').toLowerCase();
+  const isNgn = lowerAsset === 'ngn';
+  const isCngn = lowerAsset === 'cngn';
+  let val = Number(deposit.amount);
+
+  if (unified) {
+    const assetBal = unified.balances?.find((b) => String(b.asset || '').toLowerCase() === lowerAsset);
+    if (assetBal && Number.isFinite(Number(assetBal.spendable))) {
+      val = Number(assetBal.spendable);
+    } else if (isCngn && Array.isArray(unified.wallets)) {
+      const cngnTotal = unified.wallets
+        .flatMap((w) => (Array.isArray(w.balances) ? w.balances : []))
+        .filter((b) => String(b.asset || '').toLowerCase() === 'cngn')
+        .reduce((sum, b) => sum + Number(b.available ?? b.amount ?? 0), 0);
+      if (Number.isFinite(cngnTotal) && cngnTotal > 0) val = cngnTotal;
+    }
+  }
+
+  const safeVal = Number.isFinite(val) ? val : 0;
+  const formattedNum = safeVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (isCngn) return `₦${formattedNum} (${formattedNum} cNGN)`;
+  if (isNgn) return `₦${formattedNum}`;
+  return `$${formattedNum}`;
+}
+
 export function depositMessage(deposit: WalletDepositRecord): { subject: string; text: string; html: string } {
   const amount = `${deposit.amount} ${deposit.asset}`;
   const network = humanNetwork(deposit.chain);
@@ -214,29 +258,24 @@ export async function notifyTelegramDeposit(userId: string, deposit: WalletDepos
     if (prefs && prefs.telegramNotificationsEnabled === false) return;
 
     const recipientName = user?.fullName || (user?.username ? `@${user.username}` : (user?.email ? user.email : 'your account'));
-    const amount = `${deposit.amount} ${deposit.asset.toUpperCase()}`;
+    const amount = formatDepositAmountLabel(deposit.amount, deposit.asset);
     const network = humanNetwork(deposit.chain);
 
-    let spendableFormatted = `$${Number(deposit.amount).toFixed(2)}`;
+    let spendableFormatted = formatSpendableForDeposit(deposit);
     try {
       const { getUnifiedBalance } = await import('../balances/unified-balance.service.js');
       const unified = await getUnifiedBalance(userId);
-      const isNgn = deposit.asset.toLowerCase() === 'ngn';
-      const assetBal = unified.balances.find((b) => b.asset.toLowerCase() === deposit.asset.toLowerCase());
-      if (assetBal) {
-        const val = Number(assetBal.spendable || 0);
-        spendableFormatted = isNgn ? `₦${val.toLocaleString()}` : `$${val.toFixed(2)}`;
-      }
+      spendableFormatted = formatSpendableForDeposit(deposit, unified as any);
     } catch {
       // fallback
     }
 
-    const text = `✅ Deposit Received\n\n${amount} on ${network} has arrived for ${recipientName}.\n\nStatus: Confirmed\nSpendable Balance: ${spendableFormatted}\n\nWhat would you like to do?\n• Reply TRANSFER to send\n• Reply CASHOUT to withdraw to bank\n• Reply AGREEMENT to fund a Service agreement`;
+    const text = `✅ Deposit Received\n\n${amount} on ${network} has arrived for ${recipientName}.\n\nStatus: Confirmed\nSpendable Balance: ${spendableFormatted}\n\nWhat would you like to do?\n• Reply TRANSFER to send\n• Reply WITHDRAW to withdraw to bank\n• Reply AGREEMENT to fund a Service agreement`;
 
     const depositKeyboard = [
       [
         { text: '💸 Transfer', callback_data: 'v1:transfer' },
-        { text: '🏦 Cashout', callback_data: 'v1:cashout' },
+        { text: '🏦 Withdraw', callback_data: 'v1:cashout' },
         { text: '🤝 Agreement', callback_data: 'v1:agreement' },
       ],
       [
@@ -321,24 +360,19 @@ export async function notifyWhatsAppDeposit(userId: string, deposit: WalletDepos
 
 
     const recipientName = user?.fullName || (user?.username ? `@${user.username}` : (user?.email ? user.email : 'your account'));
-    const amount = `${deposit.amount} ${deposit.asset.toUpperCase()}`;
+    const amount = formatDepositAmountLabel(deposit.amount, deposit.asset);
     const network = humanNetwork(deposit.chain);
 
-    let spendableFormatted = `$${Number(deposit.amount).toFixed(2)}`;
+    let spendableFormatted = formatSpendableForDeposit(deposit);
     try {
       const { getUnifiedBalance } = await import('../balances/unified-balance.service.js');
       const unified = await getUnifiedBalance(userId);
-      const isNgn = deposit.asset.toLowerCase() === 'ngn';
-      const assetBal = unified.balances.find((b) => b.asset.toLowerCase() === deposit.asset.toLowerCase());
-      if (assetBal) {
-        const val = Number(assetBal.spendable || 0);
-        spendableFormatted = isNgn ? `₦${val.toLocaleString()}` : `$${val.toFixed(2)}`;
-      }
+      spendableFormatted = formatSpendableForDeposit(deposit, unified as any);
     } catch {
       // fallback
     }
 
-    const text = `✅ Deposit Received\n\n${amount} on ${network} has arrived for ${recipientName}.\n\nStatus: Confirmed\nSpendable Balance: ${spendableFormatted}\n\nWhat would you like to do?\n• Reply TRANSFER to send\n• Reply CASHOUT to withdraw to bank\n• Reply AGREEMENT to fund a Service agreement`;
+    const text = `✅ Deposit Received\n\n${amount} on ${network} has arrived for ${recipientName}.\n\nStatus: Confirmed\nSpendable Balance: ${spendableFormatted}\n\nWhat would you like to do?\n• Reply TRANSFER to send\n• Reply WITHDRAW to withdraw to bank\n• Reply AGREEMENT to fund a Service agreement`;
 
 
     const formattedRecipient = targetPhone.startsWith('whatsapp:')
@@ -353,7 +387,7 @@ export async function notifyWhatsAppDeposit(userId: string, deposit: WalletDepos
         body: text,
         actions: [
           { id: 'act_transfer', title: '💸 Transfer', action: 'TRANSFER' },
-          { id: 'act_cashout', title: '🏦 Cashout', action: 'CASHOUT' },
+          { id: 'act_cashout', title: '🏦 Withdraw', action: 'CASHOUT' },
           { id: 'act_agreement', title: '🤝 Agreement', action: 'AGREEMENT' },
         ],
       },
