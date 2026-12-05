@@ -101,7 +101,7 @@ export interface DepositScanOutcome {
  */
 const lastSeen = new Map<string, number>();
 
-const seenKey = (walletId: string, chain: string, asset: string) => `${walletId}:${chain}:${asset}`;
+const seenKey = (walletAddress: string, chain: string, asset: string) => `${walletAddress.toLowerCase()}:${chain}:${asset}`;
 
 /** Test seam: a fresh process is the only other way to clear the baseline. */
 export function resetDepositBaseline() {
@@ -145,6 +145,7 @@ export async function scanForDeposits(): Promise<DepositScanOutcome> {
   };
 
   const windowStart = new Date().toISOString();
+  const scannedAddressNetworks = new Set<string>();
 
   for (const wallet of wallets) {
     const { provider, providerName } = providerFor(wallet);
@@ -152,6 +153,13 @@ export async function scanForDeposits(): Promise<DepositScanOutcome> {
     const networks = networksServedByWallet(wallet.chain);
 
     for (const network of networks) {
+      // Deduplicate by (address, network) because one EVM address can have
+      // separate wallet rows filed under 'base' and 'celo'. Scanning both rows
+      // for the same network double-detects every deposit and sends duplicate alerts.
+      const addrNetKey = `${wallet.address.toLowerCase()}:${network}`;
+      if (scannedAddressNetworks.has(addrNetKey)) continue;
+      scannedAddressNetworks.add(addrNetKey);
+
       outcome.walletsScanned += 1;
 
       let balances;
@@ -184,7 +192,7 @@ export async function scanForDeposits(): Promise<DepositScanOutcome> {
         // double-counted 108 USDC as 216.
         if (balance.chain && String(balance.chain) !== network) continue;
 
-        const key = seenKey(wallet.id, network, asset);
+        const key = seenKey(wallet.address, network, asset);
         const current = num(balance.amount);
         const previous = lastSeen.get(key);
 
