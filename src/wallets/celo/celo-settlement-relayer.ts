@@ -2,7 +2,8 @@ import { createWalletClient, fallback, http, parseUnits, encodeFunctionData, par
 import { privateKeyToAccount } from 'viem/accounts';
 import { celo, celoSepolia } from 'viem/chains';
 import { CELO_USDC_MAINNET, CELO_USDC_SEPOLIA, CELO_CNGN_MAINNET, CELO_CUSD_MAINNET, celoRpcEndpoints, celoRpc } from './celo-rpc.js';
-import { SIVAN_CELO_ATTRIBUTION_TAG, attachCeloAttributionTag } from './celo-tx-builder.js';
+import { SIVAN_CELO_ATTRIBUTION_TAG, attachCeloAttributionTag, toDataSuffix } from './celo-tx-builder.js';
+import { fetchNativeCeloBalance, resolveCeloFeeCurrencyOrNative } from './celo-fee-currency.js';
 import { resolveNetworkMode } from '../network-mode.js';
 
 const ERC20_ABI = parseAbi([
@@ -61,10 +62,182 @@ export function getCeloAgentPrivateKey(): `0x${string}` | null {
   return null;
 }
 
+async function pollCeloTxConfirmation(
+  txHash: string,
+  senderAddress: string,
+  production: boolean
+): Promise<CeloSettlementResult> {
+  const POLL_ATTEMPTS = 30;
+  const POLL_INTERVAL_MS = 2_000;
+
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+
+    let receipt: any = null;
+    try {
+      receipt = await celoRpc<any>('eth_getTransactionReceipt', [txHash], { production });
+    } catch {
+      continue;
+    }
+
+    if (!receipt) continue;
+
+    if (receipt.status === '0x1') {
+      return {
+        success: true,
+        confirmed: true,
+        txHash,
+        senderAddress,
+      };
+    }
+
+    if (receipt.status === '0x0') {
+      console.error(
+        `[CeloSettlementRelayer] Transaction ${txHash} was included but REVERTED (status 0x0). No funds were transferred.`
+      );
+      return {
+        success: false,
+        confirmed: false,
+        txHash,
+        error: `On-chain transaction reverted (status 0x0). No funds were transferred. txHash: ${txHash}`,
+      };
+    }
+
+    console.warn(
+      `[CeloSettlementRelayer] Unexpected receipt status "${receipt.status}" for ${txHash}; continuing to poll.`
+    );
+  }
+
+  console.error(
+    `[CeloSettlementRelayer] Receipt for ${txHash} did not arrive within ${POLL_ATTEMPTS * POLL_INTERVAL_MS / 1000}s. Status unknown.`
+  );
+  return {
+    success: false,
+    confirmed: false,
+    txHash,
+    error: `Transaction broadcast succeeded but on-chain confirmation timed out after ${POLL_ATTEMPTS * POLL_INTERVAL_MS / 1000}s. txHash: ${txHash} — verify manually on-chain before considering complete.`,
+  };
+}
+
+export interface CeloGasSponsorResult {
+  sponsored: boolean;
+  paidIn: 'usdc' | 'usdt' | 'cusd' | 'celo';
+  txHash?: string;
+  relayerAddress?: string;
+  sponsoredWei?: string;
+  error?: string;
+}
+
+/**
+ * Ensures a user's Celo EOA wallet has enough gas (either a CIP-64 stablecoin
+ * feeCurrency token or native CELO) before broadcasting an ERC-20 transfer.
+ * Uses the configured Sivan Relayer wallet (0x83ecb9...) with ERC-8021 tag.
+ */
+export async function ensureCeloGasSponsored(
+  walletAddress: string,
+  options?: { production?: boolean; gasLimit?: bigint }
+): Promise<CeloGasSponsorResult> {
+  const cleanTo = String(walletAddress || '').trim();
+  if (!/^0x[0-9a-fA-F]{40}$/.test(cleanTo)) {
+    throw new Error(`Invalid Celo wallet address for gas sponsorship: ${cleanTo}`);
+  }
+
+  const isMainnet = typeof options?.production === 'boolean'
+    ? options.production
+    : resolveNetworkMode() === 'mainnet';
+
+  const feeRes = await resolveCeloFeeCurrencyOrNative(cleanTo, { production: isMainnet });
+  if (feeRes.paidIn !== 'celo' && feeRes.feeCurrencyAddress) {
+    // Wait: if resolveCeloFeeCurrencyOrNative defaulted to usdcAdapter only because balance was 0 everywhere,
+    // verify whether a stablecoin fee balance actually exists by checking native balance + gas price below.
+    const { getCeloFeeCurrencyRegistry } = await import('./celo-fee-currency.js');
+    const reg = getCeloFeeCurrencyRegistry({ production: isMainnet });
+    if (feeRes.feeCurrencyAddress !== reg.usdcAdapter) {
+      return { sponsored: false, paidIn: feeRes.paidIn };
+    }
+    // Check if they genuinely hold USDC or defaulted to usdcAdapter with 0 balance
+    const usdcBalHex = await celoRpc<string>('eth_call', [{
+      to: reg.usdcToken,
+      data: '0x70a08231' + cleanTo.slice(2).toLowerCase().padStart(64, '0'),
+    }, 'latest'], { production: isMainnet }).catch(() => '0x0');
+    if (usdcBalHex && BigInt(usdcBalHex) > 0n) {
+      return { sponsored: false, paidIn: 'usdc' };
+    }
+  }
+
+  // Compute live native CELO gas reservation matching PrivyWalletProvider.sendCeloTransfer
+  const gasLimit = options?.gasLimit ?? 250_000n;
+  const gasPriceHex = await celoRpc<string>('eth_gasPrice', [], { production: isMainnet }).catch(() => '0x2540be400'); // fallback 10 Gwei
+  const baseGasPrice = BigInt(gasPriceHex || '0x2540be400');
+  const maxFee = (baseGasPrice * 13n / 10n) + 2_000_000_000n;
+  const computedReserve = (gasLimit * maxFee * 12n) / 10n;
+  const minFloorWei = parseUnits('0.02', 18);
+  const maxCapWei = parseUnits('0.15', 18);
+  const targetReserveWei = computedReserve < minFloorWei
+    ? minFloorWei
+    : computedReserve > maxCapWei
+      ? maxCapWei
+      : computedReserve;
+
+  const currentCeloWei = await fetchNativeCeloBalance(cleanTo, { production: isMainnet });
+  if (currentCeloWei >= targetReserveWei) {
+    return { sponsored: false, paidIn: 'celo' };
+  }
+
+  const privateKey = getCeloAgentPrivateKey();
+  if (!privateKey) {
+    throw new Error('Relayer private key is not configured for Celo gas sponsorship.');
+  }
+
+  const account = privateKeyToAccount(privateKey);
+  const targetChain = isMainnet ? celo : celoSepolia;
+  const endpoints = celoRpcEndpoints({ production: isMainnet }).filter((url) => !url.includes('alfajores'));
+  const fallbackTransports = endpoints.length > 0
+    ? endpoints.map((url) => http(url, { timeout: 15_000, retryCount: 2 }))
+    : [http(isMainnet ? 'https://forno.celo.org' : 'https://forno.celo-sepolia.celo-testnet.org', { timeout: 15_000, retryCount: 2 })];
+
+  const topUpWei = targetReserveWei - currentCeloWei;
+  const relayerBalanceWei = await fetchNativeCeloBalance(account.address, { production: isMainnet });
+  if (relayerBalanceWei < topUpWei + parseUnits('0.01', 18)) {
+    throw new Error(`Relayer wallet ${account.address} has insufficient CELO to sponsor gas.`);
+  }
+
+  const client = createWalletClient({
+    account,
+    chain: targetChain,
+    transport: fallback(fallbackTransports),
+  });
+
+  const attributionData = SIVAN_CELO_ATTRIBUTION_TAG
+    ? (toDataSuffix(SIVAN_CELO_ATTRIBUTION_TAG) as `0x${string}`)
+    : '0x';
+
+  const txHash = await client.sendTransaction({
+    to: cleanTo as `0x${string}`,
+    value: topUpWei,
+    data: attributionData,
+  });
+
+  const confirmed = await pollCeloTxConfirmation(txHash, account.address, isMainnet);
+  if (!confirmed.success) {
+    throw new Error(confirmed.error || `Gas sponsorship tx ${txHash} did not confirm.`);
+  }
+
+  return {
+    sponsored: true,
+    paidIn: 'celo',
+    txHash,
+    relayerAddress: account.address,
+    sponsoredWei: topUpWei.toString(),
+  };
+}
+
 /**
  * Automatically dispatches an on-chain ERC-20 transfer (e.g. USDC / cUSD) on Celo
  * from the Sivan Agent / Protocol Vault directly to the recipient's wallet address.
- * Includes official Sivan hackathon attribution tag (celo_bafcc2e56bd7).
+ * Includes official Sivan hackathon attribution tag.
  */
 export async function dispatchCeloSettlementTransfer(
   params: CeloSettlementParams
@@ -117,7 +290,6 @@ export async function dispatchCeloSettlementTransfer(
 
     const amountRaw = parseUnits(String(params.amount), decimals);
 
-    // Build standard ERC-20 transfer calldata with Sivan attribution suffix
     const baseCalldata = encodeFunctionData({
       abi: ERC20_ABI,
       functionName: 'transfer',
@@ -125,99 +297,13 @@ export async function dispatchCeloSettlementTransfer(
     });
     const finalData = attachCeloAttributionTag(baseCalldata, SIVAN_CELO_ATTRIBUTION_TAG) as `0x${string}`;
 
-    // Broadcast the transaction and capture the hash.
     const txHash = await client.sendTransaction({
       to: tokenAddress,
       data: finalData,
       value: 0n,
     });
 
-    /**
-     * RECEIPT VERIFICATION — guard against false success receipts.
-     *
-     * sendTransaction() resolves as soon as the RPC accepts the broadcast.
-     * It does NOT mean the transaction was included on-chain, and it
-     * certainly does not mean it succeeded. A transaction can be included
-     * and REVERT (status 0x0), in which case no value moved. Returning
-     * success:true at this point would emit a false receipt that could be
-     * used fraudulently.
-     *
-     * We poll eth_getTransactionReceipt until the receipt arrives (the node
-     * has included the tx in a block) and then check its status field:
-     *   0x1 = success  → return success:true
-     *   0x0 = reverted → return success:false, money did NOT move
-     *   null = not yet included → keep polling
-     *
-     * Max wait: 30 attempts × 2 000 ms = ~60 seconds.
-     * Celo blocks land every ~5 seconds so the receipt normally arrives in
-     * the first 1–3 attempts.
-     */
-    const POLL_ATTEMPTS = 30;
-    const POLL_INTERVAL_MS = 2_000;
-    const production = isMainnet;
-
-    for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt++) {
-      // Brief pause before polling (skip on attempt 0 to avoid unnecessary delay
-      // when the tx is already included, but still wait at least once after the
-      // first miss to give the node time to index it).
-      if (attempt > 0) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      }
-
-      let receipt: any = null;
-      try {
-        receipt = await celoRpc<any>('eth_getTransactionReceipt', [txHash], { production });
-      } catch {
-        // RPC hiccup — not evidence the tx failed; keep polling.
-        continue;
-      }
-
-      if (!receipt) {
-        // Not yet included in a block.
-        continue;
-      }
-
-      // Receipt obtained — inspect the EVM status code.
-      if (receipt.status === '0x1') {
-        // Transaction included AND succeeded.
-        return {
-          success: true,
-          confirmed: true,
-          txHash,
-          senderAddress: account.address,
-        };
-      }
-
-      if (receipt.status === '0x0') {
-        // Transaction was included but REVERTED. Value did not move.
-        console.error(
-          `[CeloSettlementRelayer] Transaction ${txHash} was included but REVERTED (status 0x0). No funds were transferred.`
-        );
-        return {
-          success: false,
-          confirmed: false,
-          txHash,
-          error: `On-chain transaction reverted (status 0x0). No funds were transferred. txHash: ${txHash}`,
-        };
-      }
-
-      // Unexpected status value — log and keep polling rather than assuming success.
-      console.warn(
-        `[CeloSettlementRelayer] Unexpected receipt status "${receipt.status}" for ${txHash}; continuing to poll.`
-      );
-    }
-
-    // Receipt never arrived within the polling window.
-    // The broadcast is in flight but confirmation is unknown — do NOT claim success.
-    console.error(
-      `[CeloSettlementRelayer] Receipt for ${txHash} did not arrive within ${POLL_ATTEMPTS * POLL_INTERVAL_MS / 1000}s. Status unknown.`
-    );
-    return {
-      success: false,
-      confirmed: false,
-      txHash,
-      error: `Transaction broadcast succeeded but on-chain confirmation timed out after ${POLL_ATTEMPTS * POLL_INTERVAL_MS / 1000}s. txHash: ${txHash} — verify manually on-chain before considering complete.`,
-    };
+    return await pollCeloTxConfirmation(txHash, account.address, isMainnet);
   } catch (err: any) {
     console.error('[CeloSettlementRelayer] On-chain transfer error:', err);
     return {
