@@ -1,6 +1,6 @@
 import { IChainAdapter, ChainTransferParams, ChainTransferResult } from '../IChainAdapter.js';
 import { isCeloHealthy, CELO_CNGN_MAINNET, CELO_CNGN_DECIMALS } from './celo-rpc.js';
-import { resolveCeloFeeCurrency, getCeloFeeCurrencyRegistry, fetchCngnBalance } from './celo-fee-currency.js';
+import { resolveCeloFeeCurrencyOrNative, fetchCngnBalance } from './celo-fee-currency.js';
 import { validateAddressForChain } from '../address-validation.js';
 import { getWalletProvider } from '../provider/provider-registry.js';
 import { resolveActiveWalletProvider } from '../wallet-controls.service.js';
@@ -72,10 +72,8 @@ export class CeloAdapter implements IChainAdapter {
     }
     if (!wallet) throw new Error(`Could not resolve Celo wallet for user: ${params.fromUserId}`);
 
-    // Resolve fee currency via native Celo fee abstraction.
-    // USDC → USDT → cUSD priority. No Privy gas sponsorship required.
-    // Gas cost is a fraction of a cent and is invisible to the user.
-    const { feeCurrencyAddress } = await resolveCeloFeeCurrency(wallet.address);
+    // Resolve fee currency via native Celo fee abstraction (USDC -> USDT -> cUSDM -> native CELO).
+    const { feeCurrencyAddress } = await resolveCeloFeeCurrencyOrNative(wallet.address);
 
     const transfer = await provider.createTransfer({
       userId: params.fromUserId,

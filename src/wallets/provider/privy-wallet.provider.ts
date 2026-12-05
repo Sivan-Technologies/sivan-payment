@@ -2339,13 +2339,13 @@ export class PrivyWalletProvider implements WalletProvider {
     }
 
     // -------------------------------------------------------------------
-    // Step 1c: resolve feeCurrency adapter (USDC > USDT > cUSD priority)
+    // Step 1c: resolve feeCurrency adapter (USDC -> USDT -> cUSDM -> native CELO)
     // -------------------------------------------------------------------
-    let feeCurrency = input.feeCurrency?.trim();
-    if (!feeCurrency) {
+    let feeCurrency = input.feeCurrency !== undefined ? input.feeCurrency.trim() : undefined;
+    if (feeCurrency === undefined) {
       try {
-        const { resolveCeloFeeCurrency } = await import('../celo/celo-fee-currency.js');
-        const resolved = await resolveCeloFeeCurrency(senderAddress, rpcOpts);
+        const { resolveCeloFeeCurrencyOrNative } = await import('../celo/celo-fee-currency.js');
+        const resolved = await resolveCeloFeeCurrencyOrNative(senderAddress, rpcOpts);
         feeCurrency = resolved.feeCurrencyAddress;
       } catch {
         const { getCeloFeeCurrencyRegistry } = await import('../celo/celo-fee-currency.js');
@@ -2359,7 +2359,9 @@ export class PrivyWalletProvider implements WalletProvider {
 
     const [nonceHex, gasPriceHex] = await Promise.all([
       celoRpc<string>('eth_getTransactionCount', [senderAddress, 'pending'], rpcOpts),
-      celoRpc<string>('eth_gasPrice', [feeCurrency], rpcOpts).catch(() => celoRpc<string>('eth_gasPrice', [], rpcOpts)),
+      feeCurrency
+        ? celoRpc<string>('eth_gasPrice', [feeCurrency], rpcOpts).catch(() => celoRpc<string>('eth_gasPrice', [], rpcOpts))
+        : celoRpc<string>('eth_gasPrice', [], rpcOpts),
     ]);
 
     const nonce = BigInt(nonceHex);

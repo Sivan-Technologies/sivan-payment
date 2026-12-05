@@ -8,13 +8,24 @@ import {
   listTextileBanks,
   resolveTextileBankAccount,
 } from '../../wallets/celo/textile-fx.service.js';
-import { celoRpc } from '../../wallets/celo/celo-rpc.js';
+import { formatUnits } from 'viem';
+import { celoRpc, CELO_CNGN_DECIMALS } from '../../wallets/celo/celo-rpc.js';
 import { getAdminFeeSettings } from '../../admin/admin-fees.service.js';
 import { offrampRegistry } from '../provider/offramp-registry.js';
 import {
   verifyFastifyAgentRequest,
   assertSelfAgentLimit,
 } from '../../security/self-agent-verifier.service.js';
+import { cngnTreasuryBridgeService, CngnBridgeError } from '../service/cngn-treasury-bridge.service.js';
+import { requireIdentityServiceSecret } from '../../shared/service-auth.js';
+import { lookupWhatsappIdentity } from '../../identity/identity.service.js';
+import { db } from '../../database/json-database.js';
+import { resolveNetworkMode } from '../../wallets/network-mode.js';
+import { fetchCngnBalance } from '../../wallets/celo/celo-fee-currency.js';
+import { ensureCeloGasSponsored } from '../../wallets/celo/celo-settlement-relayer.js';
+import { SIVAN_CELO_ATTRIBUTION_TAG } from '../../wallets/celo/celo-tx-builder.js';
+import { PrivyWalletProvider } from '../../wallets/provider/privy-wallet.provider.js';
+import { waitForEvmReceipt } from '../../wallets/evm/evm-rpc.js';
 
 interface CashoutQuoteQuery {
   token?: string;
@@ -89,14 +100,20 @@ export async function celoCashoutRoutes(app: FastifyInstance) {
 
       // Default indicative RFQ quote: cNGN has strict 1:1 parity with physical Nigerian Naira
       if (token === 'CNGN' || token === 'cNGN') {
-        const feeConfig = await getEffectiveOfframpFeeConfig();
         const grossNgn = amount; // 1:1 Parity
-        let rawFee = grossNgn * (feeConfig.percent / 100);
-        let sivanFeeNgn = Math.min(Math.max(rawFee, feeConfig.minFeeFloorNgn), feeConfig.maxFeeCapNgn);
-        if (sivanFeeNgn >= grossNgn) {
-          sivanFeeNgn = Math.round(grossNgn * 0.05 * 100) / 100;
+        const bridgeSettings = await cngnTreasuryBridgeService.getSettings().catch(() => null);
+        let sivanFeeNgn = 0;
+        if (bridgeSettings?.bridgeEnabled) {
+          sivanFeeNgn = cngnTreasuryBridgeService.calculateUnifiedFee(grossNgn, bridgeSettings);
+        } else {
+          const feeConfig = await getEffectiveOfframpFeeConfig();
+          const rawFee = grossNgn * (feeConfig.percent / 100);
+          sivanFeeNgn = Math.min(Math.max(rawFee, feeConfig.minFeeFloorNgn), feeConfig.maxFeeCapNgn);
+          if (sivanFeeNgn >= grossNgn) {
+            sivanFeeNgn = Math.round(grossNgn * 0.05 * 100) / 100;
+          }
+          sivanFeeNgn = Math.round(sivanFeeNgn * 100) / 100;
         }
-        sivanFeeNgn = Math.round(sivanFeeNgn * 100) / 100;
         const netNgn = Math.round((grossNgn - sivanFeeNgn) * 100) / 100;
 
         return reply.send({
@@ -762,6 +779,181 @@ export async function celoCashoutRoutes(app: FastifyInstance) {
       });
     } catch (err: any) {
       return reply.code(500).send({ error: err.message || 'Swap quote failed' });
+    }
+  });
+
+  /**
+   * POST /api/users/celo/cngn-withdraw
+   * Internal service endpoint for WhatsApp / Telegram user-initiated cNGN -> Nigerian Bank payout.
+   *
+   * Flow:
+   * 1. Resolve user & active Celo Privy wallet, verify live on-chain cNGN balance.
+   * 2. Create cngnTreasuryBridgeService payout intent (NIBSS name resolve, caps, FraudEngine).
+   * 3. Sponsor Celo gas via Relayer (0x83ecb9...) with ERC-8021 attribution tag if needed.
+   * 4. Broadcast user's real cNGN ERC-20 transfer to Treasury with ERC-8021 attribution tag.
+   * 5. Confirm Celo tx hash via cngnTreasuryBridgeService to dispatch real NGN payout.
+   */
+  app.post('/api/users/celo/cngn-withdraw', async (request: FastifyRequest<{
+    Body: {
+      whatsapp?: string;
+      userId?: string;
+      amount: number;
+      bankCode?: string;
+      bankName?: string;
+      accountNumber: string;
+      serviceAgreementId?: string;
+    };
+  }>, reply: FastifyReply) => {
+    requireIdentityServiceSecret(request as any);
+
+    try {
+      const body = request.body || ({} as any);
+      const amount = Number(body.amount);
+      const cleanAccount = String(body.accountNumber || '').replace(/\D/g, '');
+      const bankCode = String(body.bankCode || '').trim();
+      const bankName = body.bankName ? String(body.bankName).trim() : undefined;
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return reply.code(400).send({ error: 'A valid positive cNGN withdrawal amount is required.' });
+      }
+      if (!/^\d{10}$/.test(cleanAccount)) {
+        return reply.code(400).send({ error: 'A valid 10-digit Nigerian NUBAN account number is required.' });
+      }
+
+      let resolvedUserId = body.userId ? String(body.userId).trim() : '';
+      if (!resolvedUserId && body.whatsapp) {
+        const lookup = await lookupWhatsappIdentity(String(body.whatsapp));
+        if (lookup.linked) {
+          resolvedUserId = lookup.paymentUserId;
+        }
+      }
+      if (!resolvedUserId) {
+        return reply.code(404).send({ error: 'User account not found for cNGN withdrawal.' });
+      }
+
+      const wallet = await db.findUserWallet(resolvedUserId, 'celo');
+      if (!wallet?.address || !wallet?.providerWalletId) {
+        return reply.code(400).send({ error: 'No active Celo wallet found for this account.' });
+      }
+      if (wallet.delegatedSigningEnabled === false) {
+        return reply.code(409).send({
+          error: 'Wallet does not have automated signing enabled. Please sign in to the Sivan web app to complete this withdrawal.',
+        });
+      }
+
+      const production = resolveNetworkMode() === 'mainnet';
+      const rawCngnBal = await fetchCngnBalance(wallet.address, { production });
+      const availableCngn = Number(formatUnits(rawCngnBal, CELO_CNGN_DECIMALS));
+      if (availableCngn < amount) {
+        return reply.code(400).send({
+          error: `Insufficient on-chain cNGN balance (${availableCngn.toFixed(2)} cNGN available, requested ${amount.toFixed(2)} cNGN).`,
+        });
+      }
+
+      // 1. Validate bank account, risk limits, caps, and resolve Treasury before moving funds
+      const intent = await cngnTreasuryBridgeService.createPayoutIntent({
+        requestId: String(request.id),
+        environment: production ? 'live' : 'sandbox',
+        userId: resolvedUserId,
+        cngnAmount: amount,
+        bankCode: bankCode || undefined,
+        bankName,
+        accountNumber: cleanAccount,
+        senderWallet: wallet.address,
+        serviceAgreementId: body.serviceAgreementId,
+        ipAddress: request.ip,
+      });
+
+      // 2. Ensure user's Celo wallet has gas (Relayer sponsors CELO with ERC-8021 tag if needed)
+      const sponsorRes = await ensureCeloGasSponsored(wallet.address, { production });
+
+      // 3. Broadcast user's real Celo cNGN transfer -> Treasury (tagged celo_bdb587d550be)
+      const provider = new PrivyWalletProvider();
+      const transfer = await provider.createTransfer({
+        userId: resolvedUserId,
+        providerWalletId: wallet.providerWalletId,
+        providerCustomerId: wallet.customerId,
+        chain: 'celo',
+        asset: 'cngn',
+        amount: String(amount),
+        toAddress: intent.treasuryWallet,
+        idempotencyKey: intent.id,
+        reference: intent.merchantTxRef,
+        networkMode: production ? 'mainnet' : 'testnet',
+      });
+
+      if (transfer.status === 'pending_user_signature') {
+        return reply.code(409).send({
+          error: (transfer.userSignaturePayload as any)?.reason || 'User signature required to broadcast Celo cNGN transfer.',
+        });
+      }
+
+      let celoTxHash = transfer.txHash || transfer.providerTransferId;
+      if (!/^0x[0-9a-fA-F]{64}$/.test(String(celoTxHash || ''))) {
+        return reply.code(502).send({ error: 'Celo cNGN transfer did not produce a valid transaction hash.' });
+      }
+
+      if (transfer.status !== 'confirmed') {
+        const receiptWait = await waitForEvmReceipt('celo', celoTxHash, {
+          production,
+          pollAttempts: 15,
+          pollIntervalMs: 2_000,
+        });
+        if (receiptWait.reverted) {
+          return reply.code(400).send({ error: `On-chain cNGN transfer reverted (txHash: ${celoTxHash}). No funds were deducted.` });
+        }
+        if (!receiptWait.confirmed) {
+          return reply.code(202).send({
+            status: 'pending_onchain_confirmation',
+            intentId: intent.id,
+            celoTxHash,
+            gasSponsorTxHash: sponsorRes.txHash,
+            attributionTag: SIVAN_CELO_ATTRIBUTION_TAG,
+            message: 'Celo cNGN transaction is still confirming on-chain. Naira payout will process once confirmed.',
+          });
+        }
+      }
+
+      // 4. Confirm real on-chain cNGN arrival and dispatch Nigerian bank payout via Bridge
+      const confirmed = await cngnTreasuryBridgeService.confirmIntentWithTxHash(intent.id, celoTxHash);
+
+      if (confirmed.status === 'PAYOUT_FAILED' || confirmed.status === 'PAYOUT_REVERSED') {
+        return reply.code(502).send({
+          error: confirmed.refundStatus === 'REFUNDED'
+            ? `Bank transfer could not be completed; your ${amount} cNGN was automatically refunded on-chain.`
+            : 'Bank payout failed and requires reconciliation review.',
+          intentId: confirmed.id,
+          celoTxHash,
+          refundTxHash: confirmed.refundTxHash,
+          payoutStatus: confirmed.status,
+        });
+      }
+
+      return reply.send({
+        status: 'ok',
+        intentId: confirmed.id,
+        redemptionId: confirmed.merchantTxRef,
+        providerReference: confirmed.providerReference,
+        dispatchedProvider: confirmed.dispatchedProvider,
+        payoutStatus: confirmed.status,
+        celoTxHash,
+        gasSponsorTxHash: sponsorRes.txHash,
+        attributionTag: SIVAN_CELO_ATTRIBUTION_TAG,
+        grossNgn: confirmed.grossNgn,
+        feeNgn: confirmed.unifiedFeeNgn,
+        netNgn: confirmed.netPayoutNgn,
+        bankName: confirmed.bankName,
+        bankCode: confirmed.bankCode,
+        accountNumber: confirmed.accountNumber,
+        accountName: confirmed.accountName,
+        eta: 'typically under 1 to 2 minutes via NIBSS / NIP',
+      });
+    } catch (err: any) {
+      if (err instanceof CngnBridgeError) {
+        return reply.code(err.statusCode).send({ error: err.message, code: err.code, details: err.details });
+      }
+      request.log.error({ err }, 'User cNGN bank withdrawal failed');
+      return reply.code(500).send({ error: err?.message || 'cNGN withdrawal failed' });
     }
   });
 }

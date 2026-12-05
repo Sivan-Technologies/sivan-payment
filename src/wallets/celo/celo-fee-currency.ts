@@ -140,9 +140,55 @@ export async function fetchCngnBalance(
 // resolveCeloFeeCurrency — the single entry point used by CeloAdapter
 // ---------------------------------------------------------------------------
 
+export async function fetchNativeCeloBalance(
+  walletAddress: string,
+  options?: { production?: boolean }
+): Promise<bigint> {
+  try {
+    const result = await celoRpc<string>('eth_getBalance', [walletAddress, 'latest'], options);
+    return result && result !== '0x' ? BigInt(result) : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
 export interface FeeCurrencyResolution {
   feeCurrencyAddress: string;
-  paidIn: 'usdc' | 'usdt' | 'cusd';
+  paidIn: 'usdc' | 'usdt' | 'cusd' | 'celo';
+}
+
+/**
+ * Resolves fee currency in stablecoin-first priority (USDC -> USDT -> cUSDM),
+ * falling back to native CELO (`feeCurrencyAddress: ''`) when the wallet holds
+ * native CELO instead of stablecoin gas tokens.
+ */
+export async function resolveCeloFeeCurrencyOrNative(
+  walletAddress: string,
+  options?: { production?: boolean }
+): Promise<FeeCurrencyResolution> {
+  const registry = getCeloFeeCurrencyRegistry(options);
+
+  const usdcBalance = await fetchErc20Balance(registry.usdcToken, walletAddress, options);
+  if (usdcBalance > 0n) {
+    return { feeCurrencyAddress: registry.usdcAdapter, paidIn: 'usdc' };
+  }
+
+  const usdtBalance = await fetchErc20Balance(registry.usdtToken, walletAddress, options);
+  if (usdtBalance > 0n) {
+    return { feeCurrencyAddress: registry.usdtAdapter, paidIn: 'usdt' };
+  }
+
+  const cusdmBalance = await fetchErc20Balance(registry.cusd, walletAddress, options);
+  if (cusdmBalance > 0n) {
+    return { feeCurrencyAddress: registry.cusd, paidIn: 'cusd' };
+  }
+
+  const nativeCeloBalance = await fetchNativeCeloBalance(walletAddress, options);
+  if (nativeCeloBalance > 0n) {
+    return { feeCurrencyAddress: '', paidIn: 'celo' };
+  }
+
+  return { feeCurrencyAddress: registry.usdcAdapter, paidIn: 'usdc' };
 }
 
 /**
@@ -174,7 +220,7 @@ export async function resolveCeloFeeCurrency(
     return { feeCurrencyAddress: registry.usdtAdapter, paidIn: 'usdt' };
   }
 
-  // Priority 3: cUSD fallback — nearly every Celo wallet carries some
+  // Priority 3: cUSDM fallback — nearly every Celo wallet carries some
   const cusdBalance = await fetchErc20Balance(registry.cusd, walletAddress, options);
   if (cusdBalance > 0n) {
     return { feeCurrencyAddress: registry.cusd, paidIn: 'cusd' };
