@@ -100,9 +100,9 @@ export async function solanaRpc<T = unknown>(
         clearTimeout(timer);
       }
 
-      // 429 and 5xx are the public endpoint's failure modes under load, and
-      // exactly what a second provider exists to absorb.
-      if (response.status === 429 || response.status >= 500) {
+      // 401/403 (e.g. fallback node blocking indexed calls without personal token),
+      // 429 and 5xx are endpoint capability/load failures that the next tier can absorb.
+      if (response.status === 401 || response.status === 403 || response.status === 429 || response.status >= 500) {
         lastError = new Error(`Solana RPC ${endpoint} returned HTTP ${response.status}`);
         continue;
       }
