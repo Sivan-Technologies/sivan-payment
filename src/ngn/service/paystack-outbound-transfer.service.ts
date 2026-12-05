@@ -156,6 +156,122 @@ export async function listPaystackBanks(currency = 'NGN'): Promise<PaystackBank[
   return cachedBanks || FALLBACK_BANKS;
 }
 
+const BANK_MATCH_STOP_WORDS = new Set([
+  'bank',
+  'limited',
+  'ltd',
+  'plc',
+  'nigeria',
+  'nig',
+  'services',
+  'service',
+  'digital',
+  'mfb',
+  'microfinance',
+  'psb',
+  'payment',
+  'payments',
+  'the',
+  'of',
+  'and',
+  'for',
+  'com',
+]);
+
+function bankSearchTokens(value: string): string[] {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length >= 2 && !BANK_MATCH_STOP_WORDS.has(token));
+}
+
+/**
+ * Resolves a standard CBN/NIBSS clearing bank code from Paystack's live bank directory.
+ * Never invents or defaults to a fallback bank code when no confident match exists.
+ */
+export async function resolveNigerianBankCodeFromDirectory(input: {
+  bankCode?: string | null;
+  bankName?: string | null;
+  provider?: string | null;
+  bankId?: string | null;
+}): Promise<string> {
+  const rawCode = String(input.bankCode || '').trim();
+  const provider = String(input.provider || '').trim().toLowerCase();
+  const banks = await listPaystackBanks('NGN').catch(() => []);
+
+  // 1. Direct clearing-code match in live bank directory
+  if (rawCode) {
+    const exactByCode = banks.find((b) => b.code === rawCode);
+    if (exactByCode) return exactByCode.code;
+    if (/^\d{3,6}$/.test(rawCode) && provider !== 'breet') {
+      return rawCode;
+    }
+  }
+
+  let candidateName = String(input.bankName || '').trim();
+  const bankId = String(input.bankId || '').trim();
+
+  // 2. If stored record only has a Breet internal bank ID, enrich name/slug from Breet's live list
+  if (!candidateName && provider === 'breet' && bankId) {
+    try {
+      const { listNgnBanks } = await import('./ngn-banks.service.js');
+      const breetBanks = await listNgnBanks('ngn');
+      const matched = breetBanks.find((b) => String(b.id) === bankId);
+      if (matched?.name) {
+        candidateName = `${matched.name} ${matched.slug || ''}`.trim();
+      }
+    } catch {
+      // Ignore if Breet directory unavailable
+    }
+  }
+
+  if (!candidateName) return '';
+
+  const normalizedQuery = candidateName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const queryTokens = bankSearchTokens(candidateName);
+
+  const expandedTokens = new Set<string>(queryTokens);
+  if (expandedTokens.has('gtb') || expandedTokens.has('gtbank')) {
+    expandedTokens.add('guaranty');
+    expandedTokens.add('trust');
+  }
+  if (expandedTokens.has('fcmb')) {
+    expandedTokens.add('first');
+    expandedTokens.add('city');
+    expandedTokens.add('monument');
+  }
+
+  let bestCode = '';
+  let bestScore = 0;
+
+  for (const bank of banks) {
+    const nameNorm = bank.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const slugNorm = bank.slug.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+    if (nameNorm === normalizedQuery || slugNorm === normalizedQuery) {
+      return bank.code;
+    }
+
+    const targetTokens = new Set([...bankSearchTokens(bank.name), ...bankSearchTokens(bank.slug)]);
+    let score = 0;
+    for (const qt of expandedTokens) {
+      if (targetTokens.has(qt)) {
+        score += qt === slugNorm ? 3 : 2;
+      } else if (slugNorm.includes(qt) || nameNorm.includes(qt)) {
+        score += 1;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestCode = bank.code;
+    }
+  }
+
+  return bestScore >= 2 ? bestCode : '';
+}
+
 /**
  * Resolves an account number against a destination bank code.
  * Routes through the active resolution aggregator:
