@@ -593,6 +593,10 @@ const ERC20_TOKENS: Record<string, { mainnet?: string; testnet?: string }> = {
     mainnet: '0x765DE816845861e75A25fCA122bb6898B8B1282a',
     testnet: '0xdE9e4C3ce781b4bA68120d6261cbad65ce0aB00b',
   },
+  'celo:cngn': {
+    // Compliant Nigerian Naira (cNGN) on Celo Mainnet — 6 decimals
+    mainnet: '0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f',
+  },
   'bsc:usdc': {
     mainnet: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
     testnet: '0x64544969ed7EBf5f083679233325356EbE738930',
@@ -657,7 +661,7 @@ export function erc20TokenAddress(
  * is the case where the chain decides the answer.
  */
 export function decimalsFor(asset: string): number {
-  return ['usdc', 'usdt'].includes(String(asset).toLowerCase()) ? 6 : 18;
+  return ['usdc', 'usdt', 'cngn'].includes(String(asset).toLowerCase()) ? 6 : 18;
 }
 
 /**
@@ -1068,7 +1072,7 @@ export class PrivyWalletProvider implements WalletProvider {
       }
     }
 
-    const assetsToCheck: WalletAsset[] = chain === 'celo' ? ['usdc', 'usdt', 'usdm'] : ['usdc', 'usdt'];
+    const assetsToCheck: WalletAsset[] = chain === 'celo' ? ['usdc', 'usdt', 'usdm', 'cngn'] : ['usdc', 'usdt'];
     for (const asset of assetsToCheck) {
       const token = erc20TokenAddress(chain, asset, production);
       if (!token) continue;
