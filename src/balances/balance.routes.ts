@@ -11,6 +11,7 @@ import { db } from '../database/json-database.js';
 import { normalizeWhatsappNumber, activeLinkForTelegram } from '../identity/identity.service.js';
 import { requireIdentityServiceSecret } from '../shared/service-auth.js';
 import { id, nowIso } from '../shared/id.js';
+import { resolveNigerianBankCodeFromDirectory } from '../ngn/service/paystack-outbound-transfer.service.js';
 
 /**
  * Resolve a chat-channel caller to a payment user.
@@ -206,6 +207,13 @@ export async function balanceRoutes(app: FastifyInstance) {
     const activeNgn = ngnAccounts.find((acc: any) => ['approved', 'verified', 'active'].includes(acc.status)) || ngnAccounts[0];
 
     if (activeNgn) {
+      const resolvedBankCode = await resolveNigerianBankCodeFromDirectory({
+        bankCode: (activeNgn as any).bankCode || (activeNgn as any).bank_code || '',
+        bankName: activeNgn.bankName,
+        provider: activeNgn.provider,
+        bankId: activeNgn.bankId,
+      });
+
       return {
         data: {
           userId: user.id,
@@ -213,7 +221,7 @@ export async function balanceRoutes(app: FastifyInstance) {
           account: {
             id: activeNgn.id,
             bankName: activeNgn.bankName || 'Bank',
-            bankCode: (activeNgn as any).bankCode || (activeNgn as any).bank_code || '',
+            bankCode: resolvedBankCode,
             currency: 'NGN',
             accountName: activeNgn.accountName,
             accountOwnerName: activeNgn.accountName,
@@ -225,6 +233,12 @@ export async function balanceRoutes(app: FastifyInstance) {
 
     const externalAccounts = await db.listExternalAccountsByUser(user.id);
     const primaryAccount = externalAccounts.find((acc: any) => ['active', 'verified', 'created'].includes(acc.status)) || null;
+    const resolvedPrimaryCode = primaryAccount
+      ? await resolveNigerianBankCodeFromDirectory({
+          bankCode: (primaryAccount as any).bankCode || (primaryAccount as any).bank_code || '',
+          bankName: primaryAccount.bankName,
+        })
+      : '';
 
     return {
       data: {
@@ -233,7 +247,7 @@ export async function balanceRoutes(app: FastifyInstance) {
         account: primaryAccount ? {
           id: primaryAccount.id,
           bankName: primaryAccount.bankName,
-          bankCode: (primaryAccount as any).bankCode || (primaryAccount as any).bank_code || '',
+          bankCode: resolvedPrimaryCode,
           currency: primaryAccount.currency,
           accountName: primaryAccount.accountName || primaryAccount.accountOwnerName,
           accountOwnerName: primaryAccount.accountOwnerName,
