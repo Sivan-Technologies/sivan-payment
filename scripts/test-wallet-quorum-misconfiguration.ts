@@ -152,8 +152,11 @@ const createBody = providerCode.slice(
 check('createWallet has exactly one POST /wallets call',
   (createBody.match(/privyRequest<any>\('\/wallets'/g) ?? []).length === 1,
   'a second one would be a silent retry without the signer');
+// Refactored from a conditional spread to an explicit if - same invariant:
+// a configured quorum puts the signer on the creation payload.
 check('additional_signers is included whenever a quorum is configured',
-  /\.\.\.\(quorumId \? \{ additional_signers/.test(createBody));
+  /if \(quorumId\) \{\s*payload\.additional_signers = \[\{ signer_id: quorumId \}\]/.test(createBody)
+  || /\.\.\.\(quorumId \? \{ additional_signers/.test(createBody));
 
 console.log('\n── boot preflight: the deploy log says it before a user does ──');
 

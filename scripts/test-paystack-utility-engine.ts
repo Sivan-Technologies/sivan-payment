@@ -216,12 +216,17 @@ async function main() {
   const availableProviders = listUtilityProviders();
   assert.ok(availableProviders.includes('paystack'));
   assert.ok(availableProviders.includes('smeapi'));
+  // The REAL Nomba vending integration now exists under this name - the
+  // simulator that once squatted on 'nomba' lives only under 'mock'. The
+  // old assertion `!includes('nomba')` was written against the squatter
+  // and would now reject a genuine fulfilment provider.
+  assert.ok(availableProviders.includes('nomba'));
   assert.ok(!availableProviders.includes('vtu_ng'));
-  ok('registry lists the real fulfilment providers (paystack, smeapi)');
+  ok('registry lists the real fulfilment providers (paystack, smeapi, nomba)');
 
   // The simulator fabricates a successful vend, so reaching it in production
-  // means debiting a customer who receives nothing. It is opt in only.
-  assert.ok(!availableProviders.includes('nomba'));
+  // means debiting a customer who receives nothing. It is opt in only, and
+  // only under the honest name 'mock'.
   assert.ok(!availableProviders.includes('mock'));
   ok('simulator absent unless UTILITY_ENABLE_MOCK_PROVIDER is set');
 

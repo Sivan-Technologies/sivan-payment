@@ -34,6 +34,27 @@ function check(name: string, ok: unknown, detail = '') {
 
 const { applySivanMargin } = await import('../src/ngn/service/ngn-margin.js');
 
+/**
+ * THE SCENARIO IS PINNED, NOT ASSUMED.
+ *
+ * Every number in this file reproduces the investigated incident: 1% Sivan
+ * margin + 0.5% Breet = the intended 1.5%. When this suite was written
+ * those were also the shipped defaults; 47906dc then deliberately dropped
+ * the default Sivan margin to 0.10%, and the arithmetic here silently
+ * became assertions about a configuration no deployment runs. The suite
+ * now SETS the rates it reasons about through the same admin service an
+ * operator uses, so it keeps proving the unit-honesty invariants
+ * regardless of where the shipped default moves next.
+ */
+{
+  const feesvc = await import('../src/admin/admin-fees.service.js');
+  const current: any = await feesvc.getAdminFeeSettings();
+  await feesvc.updateAdminFeeSettings({
+    ...current, ngnOfframpFeePercent: 1, ngnProviderFeePercent: 0.5,
+    updatedBy: 'ops@test', reason: 'pin the investigated 1% + 0.5% scenario',
+  } as any, {} as any);
+}
+
 const RATE = 1500;
 const SEND = 51;
 
@@ -104,7 +125,9 @@ const quoteSrcForMarkup = fs.readFileSync('src/ngn/service/ngn-quotes.service.ts
 const transfersSrcForMarkup = fs.readFileSync('src/ngn/service/ngn-transfers.service.ts', 'utf8');
 check('breet_markup mode reads Breet markup into the quote',
   /let breetMarkupPercentForQuote = 0/.test(quoteSrcForMarkup)
-  && /breetMarkupNgn[\s\S]{0,180}grossForMargin \* \(breetMarkupPercentForQuote \/ 100\)/.test(quoteSrcForMarkup),
+  // The multiplier was renamed effectiveBreetMarkupPercent when the
+  // known-zero/fallback distinction landed; the invariant is unchanged.
+  && /breetMarkupNgn[\s\S]{0,280}grossForMargin \* \(effectiveBreetMarkupPercent \/ 100\)/.test(quoteSrcForMarkup),
   'otherwise the screen shows only Breet fixed provider fee');
 check('breet_markup mode includes provider fee + markup in total fee',
   /revenueMode === 'breet_markup'[\s\S]{0,300}totalFee: providerFeeNgn \+ breetMarkupNgn/.test(quoteSrcForMarkup)
@@ -112,7 +135,9 @@ check('breet_markup mode includes provider fee + markup in total fee',
   '18 USDT should show 1.5%, not only the fixed 0.5% provider fee');
 check('but breet_markup still does not collect a Privy wallet fee',
   /const sivanFeeAmount = revenueMode === 'sivan_fee_wallet'/.test(transfersSrcForMarkup)
-  && /\.\.\.\(sivanFeeAmount > 0 \? \{ feeAmount: String\(sivanFeeAmount\) \} : \{\}\)/.test(transfersSrcForMarkup),
+  // The ETH rail collects its fee by a dedicated transfer, so the Privy
+  // feeAmount leg gained a !isEthOfframp guard - same single-charge rule.
+  && /\.\.\.\(sivanFeeAmount > 0 && !isEthOfframp \? \{ feeAmount: String\(sivanFeeAmount\) \} : \{\}\)/.test(transfersSrcForMarkup),
   'Breet markup and Sivan wallet fee together would double-charge users');
 
 /**
@@ -185,7 +210,10 @@ console.log('\n── 5. the fee is ITEMISED on the quote card ─────�
  */
 const quoteSrc = quoteSrcForMarkup;
 check('the quote returns the breakdown as a top-level field',
-  /return \{[\s\S]{0,120}\.\.\.record,[\s\S]{0,120}fees: \{[\s\S]{0,260}sivanMargin/.test(quoteSrc),
+  // The inline literal became a named feeBlock in a refactor; what matters
+  // is still that the returned object carries fees with the margin split.
+  /const feeBlock = \{[\s\S]{0,500}sivanMargin/.test(quoteSrc)
+  && /return \{\s*\.\.\.record,\s*fees: feeBlock,/.test(quoteSrc),
   'it existed only on metadata, where the client never looked');
 
 /** The split is still available where the cost/revenue distinction matters. */

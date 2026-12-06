@@ -56,6 +56,21 @@ function check(name: string, ok: unknown, detail = '') {
 
 const { PublicKey } = await import('@solana/web3.js');
 const { db } = await import('../src/database/json-database.js');
+/**
+ * Dynamic ON PURPOSE. A static import of this fixture hoists above the
+ * process.env assignments at the top of this file, and the fixture's own
+ * import chain (withdrawal-pin.service -> env -> database) then captures
+ * DATABASE_FILE before this suite has set it. The symptom was quiet and
+ * nasty: the suite ran green while reading and WRITING the shared default
+ * .data/sivan-offramp.json, accumulating duplicate seed rows across runs
+ * until an unrelated control ("more than one payout account") tripped on
+ * the leftovers. Env first, then anything that reads env.
+ *
+ * WITHDRAWAL_PIN_ENFORCED defaults true and these are money-out calls, so
+ * every fixture user gets a real PIN through the real service and presents
+ * it - the gate stays exercised, not disabled.
+ */
+const { WITHDRAWAL_PIN, givenWithdrawalPin } = await import('./lib/withdrawal-pin-fixture.js');
 const { getWalletProvider } = await import('../src/wallets/provider/provider-registry.js');
 
 const now = () => new Date().toISOString();
@@ -138,9 +153,10 @@ check('the user has 500 USDC spendable', Number(spendable) === 500, String(spend
 console.log('\n── 3. a balance-funded USD withdrawal SENDS the crypto ──────');
 
 const { createWithdrawal } = await import('../src/offramp/service/withdrawals.service.js');
+await givenWithdrawalPin('usr_f');
 
 const result: any = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 100, fundingSource: 'balance',
 } as any);
@@ -186,7 +202,7 @@ await db.mutate((d: any) => {
 });
 
 const gbp: any = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_g', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_g', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'gbp',
   sourceAmount: 50, fundingSource: 'balance',
 } as any);
@@ -201,7 +217,7 @@ check('to its own distinct liquidation address',
 console.log('\n── 5. manual-send is preserved, not broken ──────────────────');
 
 const manual: any = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
 } as any);
 await sleep(400);
@@ -228,7 +244,7 @@ console.log('\n── 6. it refuses to send money the user does not have ──�
  * of accepting either outcome.
  */
 const over: any = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 1000, fundingSource: 'balance',
 } as any).catch((e: Error) => ({ refused: e.message }));
@@ -253,7 +269,7 @@ if ((over as any).refused) {
 console.log('\n── 7. a contradictory request is refused ────────────────────');
 
 const contradiction = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd', fundingSource: 'balance',
 } as any).then(() => null).catch((e: Error) => e.message);
 check('fundingSource=balance with no amount is rejected', Boolean(contradiction), String(contradiction));
@@ -278,7 +294,7 @@ check('a zero or nonsense amount converts to 0, never NaN',
   usdToNgn(0) === 0 && usdToNgn(NaN as any) === 0);
 
 const huge = await createWithdrawal({
-  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc',
+  userId: 'usr_f', externalAccountId: 'ea_f', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 10_000_000, fundingSource: 'balance',
 } as any).then(() => null).catch((e: Error) => e.message);

@@ -58,6 +58,21 @@ function check(name: string, ok: unknown, detail = '') {
 }
 
 const { db } = await import('../src/database/json-database.js');
+/**
+ * Dynamic ON PURPOSE. A static import of this fixture hoists above the
+ * process.env assignments at the top of this file, and the fixture's own
+ * import chain (withdrawal-pin.service -> env -> database) then captures
+ * DATABASE_FILE before this suite has set it. The symptom was quiet and
+ * nasty: the suite ran green while reading and WRITING the shared default
+ * .data/sivan-offramp.json, accumulating duplicate seed rows across runs
+ * until an unrelated control ("more than one payout account") tripped on
+ * the leftovers. Env first, then anything that reads env.
+ *
+ * WITHDRAWAL_PIN_ENFORCED defaults true and these are money-out calls, so
+ * every fixture user gets a real PIN through the real service and presents
+ * it - the gate stays exercised, not disabled.
+ */
+const { WITHDRAWAL_PIN, givenWithdrawalPin } = await import('./lib/withdrawal-pin-fixture.js');
 const { getWalletProvider } = await import('../src/wallets/provider/provider-registry.js');
 const { BreetNgnProvider } = await import('../src/ngn/provider/breet.provider.js');
 const { createNgnQuote } = await import('../src/ngn/service/ngn-quotes.service.js');
@@ -147,7 +162,8 @@ async function offramp(userId: string) {
     userId, direction: 'offramp', sourceCurrency: 'usdc',
     destinationCurrency: 'ngn', sourceAmount: '20', network: 'solana',
   } as any);
-  const order: any = await acceptNgnQuote({ userId, quoteId: quote.id } as any);
+  await givenWithdrawalPin(userId);
+  const order: any = await acceptNgnQuote({ userId, quoteId: quote.id, pin: WITHDRAWAL_PIN } as any);
   // scheduleSweep runs on setImmediate and then awaits chain work.
   await new Promise((r) => setTimeout(r, 3000));
   return (await db.listNgnTransfers()).find((t: any) => t.id === order.id) as any;

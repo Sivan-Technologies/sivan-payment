@@ -5,6 +5,13 @@ interface TestSuite {
   name: string;
   command: string;
   env?: Record<string, string>;
+  /**
+   * Needs a live external network (testnet RPC, vendor API) to mean
+   * anything. Run only when RUN_LIVE_TESTNET_SUITES=true - on a hermetic
+   * CI runner these suites would fail on connectivity, not correctness,
+   * and a red that does not indicate a bug trains people to ignore red.
+   */
+  liveOnly?: boolean;
 }
 
 const TEST_SUITES: TestSuite[] = [
@@ -174,6 +181,7 @@ const TEST_SUITES: TestSuite[] = [
     name: 'Starknet End to End (live RPC)',
     command: 'tsx scripts/test-starknet-e2e.ts',
     env: { DATABASE_PROVIDER: 'json', DATABASE_FILE: '.data/test-starknet-e2e.json' },
+    liveOnly: true,
   },
   {
     name: 'Transfer Fee Policy',
@@ -354,7 +362,12 @@ function runMasterTestRunner() {
   let passedCount = 0;
   let failedCount = 0;
 
+  const runLive = String(process.env.RUN_LIVE_TESTNET_SUITES || '').toLowerCase() === 'true';
   for (const suite of TEST_SUITES) {
+    if (suite.liveOnly && !runLive) {
+      console.log(`⏭  SKIPPED (live-network suite, set RUN_LIVE_TESTNET_SUITES=true): ${suite.name}\n`);
+      continue;
+    }
     console.log(`▶ Running Suite: ${suite.name}...`);
     const envVars = {
       DATABASE_PROVIDER: 'json',

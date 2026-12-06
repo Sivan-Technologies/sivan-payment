@@ -104,8 +104,18 @@ async function main() {
         // Both things are wrong with it, but only one needs a person, and the
         // name is the one a person can act on.
         payoutReviewReasonFor({ matchVerdict: 'review', resolutionTrustworthy: false }) === 'name');
-      check('and the status table still refuses to verify from a sandbox',
-        payoutAccountStatusFor('match', false) === 'pending_review');
+      // b584896: outside production the trust override makes a sandbox
+      // resolution verify, so the production rule is asserted with the
+      // environment pinned - same pattern as test-full-system-e2e.
+      {
+        const { env: liveEnv } = await import('../src/config/env.js');
+        const prevBreetEnv = liveEnv.BREET_ENV; const prevTrust = liveEnv.NGN_TRUST_SANDBOX_BANK_RESOLUTION;
+        (liveEnv as any).BREET_ENV = 'production'; (liveEnv as any).NGN_TRUST_SANDBOX_BANK_RESOLUTION = false;
+        const productionStatus = payoutAccountStatusFor('match', false);
+        (liveEnv as any).BREET_ENV = prevBreetEnv; (liveEnv as any).NGN_TRUST_SANDBOX_BANK_RESOLUTION = prevTrust;
+        check('and the status table still refuses to verify from a sandbox (in production)',
+          productionStatus === 'pending_review', productionStatus);
+      }
     }
 
     console.log('\nEND TO END: A MATCHED ACCOUNT IS APPROVED WITHOUT AN OPERATOR');

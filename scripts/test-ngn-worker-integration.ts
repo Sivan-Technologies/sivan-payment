@@ -6,7 +6,13 @@ import {createNgnWorkers,createNgnEventTransport} from '../src/ngn/balance-agree
 
 // Workspace integration suite: sibling escrow repository must be checked out.
 // No production config imports, sockets, provider credentials, accounts or funds.
-const escrowModule=await import(new URL('../../sivan-escrow-agent/src/services/ngnAgreementEvents.ts',import.meta.url).href);
+// The sibling checkout is named sivan-escrow-agent on CI but may differ on a
+// dev rig; ESCROW_AGENT_ROOT overrides, and both known names are tried.
+const {existsSync}=await import('node:fs');
+const escrowRootCandidates=[process.env.ESCROW_AGENT_ROOT,new URL('../../sivan-escrow-agent',import.meta.url).pathname,new URL('../../escrow-agent',import.meta.url).pathname].filter(Boolean) as string[];
+const escrowRoot=escrowRootCandidates.find(c=>existsSync(`${c}/src/services/ngnAgreementEvents.ts`));
+if(!escrowRoot){console.error(`escrow repo not found; tried: ${escrowRootCandidates.join(', ')}`);process.exit(1);}
+const escrowModule=await import(`${escrowRoot}/src/services/ngnAgreementEvents.ts`);
 const {createNgnEventInbox,createNgnNotificationWorker,verifyNgnEvent}=escrowModule.default??escrowModule;
 const payments=new PGlite(),escrow=new PGlite();
 const transaction:Transaction=run=>payments.transaction(tx=>run({query:(sql,params)=>tx.query(sql,params)}));
@@ -14,7 +20,7 @@ const escrowTransaction:Transaction=run=>escrow.transaction(tx=>run({query:(sql,
 for(const migration of ['060_ngn_agreement_ledger.sql','061_ngn_agreement_outbox_delivery.sql','062_ngn_agreement_outbox_skipped.sql']) {
   await payments.exec(await readFile(new URL('../database/migrations/'+migration,import.meta.url),'utf8'));
 }
-await escrow.exec(await readFile(new URL('../../sivan-escrow-agent/scripts/sql/ngn-agreement-events.sql',import.meta.url),'utf8'));
+await escrow.exec(await readFile(`${escrowRoot}/scripts/sql/ngn-agreement-events.sql`,'utf8'));
 const secret='fixture-only-not-a-deployment-secret-'.repeat(2);
 const inbox=createNgnEventInbox(escrowTransaction);
 let dropAcknowledgement=true,received=0;

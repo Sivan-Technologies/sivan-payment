@@ -142,7 +142,15 @@ async function runCeloAdapterTests() {
     });
     const decoded = fromDataSuffix(singlePayload.data as any);
     assert.ok(decoded, 'Attribution tag suffix must be present on payload calldata');
-    assert.equal(decoded.codes[0], 'celo_bafcc2e56bd7');
+    /**
+     * Asserted against the exported constant, not a copied literal. The tag
+     * rotated (d046eac: celo_bafcc2e56bd7 -> celo_bdb587d550be, synced to
+     * README, MCP guidance and the x402 facilitator) and a hardcoded copy
+     * here went stale. What this test protects is that the builder stamps
+     * THE tag Sivan currently attributes under - whichever that is.
+     */
+    const { SIVAN_CELO_ATTRIBUTION_TAG } = await import('../src/wallets/celo/celo-tx-builder.js');
+    assert.equal(decoded.codes[0], SIVAN_CELO_ATTRIBUTION_TAG);
   });
 
   console.log('\n══ 5. cNGN Token Contract & Integration ══');
@@ -186,7 +194,15 @@ async function runCeloAdapterTests() {
     });
     const decoded = fromDataSuffix(cngnPayload.data as any);
     assert.ok(decoded, 'cNGN payload must have attribution suffix');
-    assert.equal(decoded.codes[0], 'celo_bafcc2e56bd7');
+    /**
+     * Asserted against the exported constant, not a copied literal. The tag
+     * rotated (d046eac: celo_bafcc2e56bd7 -> celo_bdb587d550be, synced to
+     * README, MCP guidance and the x402 facilitator) and a hardcoded copy
+     * here went stale. What this test protects is that the builder stamps
+     * THE tag Sivan currently attributes under - whichever that is.
+     */
+    const { SIVAN_CELO_ATTRIBUTION_TAG } = await import('../src/wallets/celo/celo-tx-builder.js');
+    assert.equal(decoded.codes[0], SIVAN_CELO_ATTRIBUTION_TAG);
   });
 
   console.log('\n==================================================');

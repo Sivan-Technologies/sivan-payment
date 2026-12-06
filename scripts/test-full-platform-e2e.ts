@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import fsSync from 'node:fs';
 
 type Step = {
   name: string;
@@ -9,6 +10,9 @@ type Step = {
   required?: boolean;
   env?: Record<string, string>;
   skipIfMissing?: string;
+  /** Skip (visibly) unless this environment variable is set non-empty - for
+   *  live-credential suites that cannot run on a credential-less CI rig. */
+  skipUnlessEnv?: string;
 };
 
 type StepResult = {
@@ -32,6 +36,10 @@ type StepResult = {
 const paymentRoot = process.cwd();
 const workspaceRoot = path.dirname(paymentRoot);
 const adminHubRoot = process.env.ADMIN_HUB_ROOT || path.join(workspaceRoot, 'sivan-admin-hub');
+const escrowAgentRoot = process.env.ESCROW_AGENT_ROOT
+  || [path.join(workspaceRoot, 'sivan-escrow-agent'), path.join(workspaceRoot, 'escrow-agent')]
+    .find((p) => fsSync.existsSync(path.join(p, 'src/services/ngnAgreementEvents.ts')))
+  || path.join(workspaceRoot, 'sivan-escrow-agent');
 const startedAt = new Date();
 
 const baseEnv = {
@@ -40,6 +48,14 @@ const baseEnv = {
   SUPPORT_UPLOAD_PROVIDER: 'mock',
   BRIDGE_MOCK_MODE: 'true',
   AUTH_DEV_SHOW_OTP: 'true',
+  /**
+   * 324dc71 made admin auth fail CLOSED: /api/admin/* returns 503 when
+   * ADMIN_API_KEY is unset, where it previously failed open. Suites written
+   * before that commit exercised admin endpoints with no key and now need
+   * one. A test-only key here keeps them honest - suites that care about a
+   * SPECIFIC key still set their own (in-script assignment overrides this).
+   */
+  ADMIN_API_KEY: process.env.ADMIN_API_KEY || 'ci-platform-e2e-admin-key',
   CUSTOMER_APP_URL: 'https://app.sivantech.online',
   USER_JWT_SECRET: process.env.USER_JWT_SECRET || 'ci-test-jwt-secret-local-only'
 };
@@ -151,7 +167,8 @@ const paymentSteps: Step[] = [
   { name: 'Base wallet sends', cwd: paymentRoot, command: 'npm run test:base-wallet-sends' },
   { name: 'Wallet controls', cwd: paymentRoot, command: 'npm run test:wallet-controls' },
   { name: 'Wallet gate and CORS', cwd: paymentRoot, command: 'npm run test:wallet-gate-and-cors' },
-  { name: 'Wallet health signals', cwd: paymentRoot, command: 'npm run test:wallet-health' },
+  // Live Privy probe: exits 1 without credentials, so it skips unless they exist.
+  { name: 'Wallet health signals', cwd: paymentRoot, command: 'npm run test:wallet-health', skipUnlessEnv: 'PRIVY_APP_SECRET' },
   { name: 'Wallet isolation between users', cwd: paymentRoot, command: 'npm run test:wallet-isolation' },
   { name: 'Mock wallet guard', cwd: paymentRoot, command: 'npm run test:mock-wallet-guard' },
   /**
@@ -171,7 +188,7 @@ const paymentSteps: Step[] = [
   { name: 'No mock provider in production', cwd: paymentRoot, command: 'npm run test:no-mock-in-production', env: { BRIDGE_MOCK_MODE: 'false' } },
   { name: 'Privy wallet provisioning', cwd: paymentRoot, command: 'npm run test:privy-provisioning' },
   { name: 'Privy wallets', cwd: paymentRoot, command: 'npm run test:privy-wallets' },
-  { name: 'Delegated signing capability', cwd: paymentRoot, command: 'npm run test:delegated-capability' },
+  { name: 'Delegated signing capability', cwd: paymentRoot, command: 'npm run test:delegated-capability', skipUnlessEnv: 'PRIVY_APP_SECRET' },
   { name: 'Wallet reprovision approval', cwd: paymentRoot, command: 'npm run test:reprovision-approval' },
   { name: 'NGN wallet provisioning', cwd: paymentRoot, command: 'npm run test:ngn-wallet-provisioning' },
   { name: 'Bridge wallet E2E', cwd: paymentRoot, command: 'npm run test:bridge-wallet-e2e' },
@@ -239,6 +256,95 @@ const paymentSteps: Step[] = [
   { name: 'Buy gate', cwd: paymentRoot, command: 'npm run test:buy-gate' },
   { name: 'Console clean (no leaked logging)', cwd: paymentRoot, command: 'npm run test:console-clean' },
 
+  /**
+   * ---- THE 50 FORMERLY ORPHANED SUITES ----
+   *
+   * Every test:* script in package.json is now either wired below or
+   * carries an explicit EXEMPT entry in test-ci-coverage.ts (ghana-live,
+   * starknet-e2e - live-network suites gated behind
+   * RUN_LIVE_TESTNET_SUITES). All 50 were probed individually on a clean
+   * clone under the CI workflow's environment before being wired; every
+   * red found was triaged to stale-test vs real-bug vs harness defect in
+   * docs/ci-open-defects.md rather than being made green by force.
+   */
+
+  // Auth, identity and verification
+  { name: 'Auth signup and signin', cwd: paymentRoot, command: 'npm run test:auth-signup-signin' },
+  { name: 'Chat email OTP', cwd: paymentRoot, command: 'npm run test:chat-email-otp' },
+  { name: 'Telegram pairing', cwd: paymentRoot, command: 'npm run test:telegram-pairing' },
+  { name: 'Named user resolution', cwd: paymentRoot, command: 'npm run test:named-user' },
+  { name: 'Customer date of birth', cwd: paymentRoot, command: 'npm run test:customer-dob' },
+  { name: 'Terms gate', cwd: paymentRoot, command: 'npm run test:terms-gate' },
+  { name: 'Self verifier', cwd: paymentRoot, command: 'npm run test:self-verifier' },
+  { name: 'IdentifyOrg KYC (mocked)', cwd: paymentRoot, command: 'npm run test:identifyorg-kyc' },
+  { name: 'IdentifyOrg live (self-skips without key)', cwd: paymentRoot, command: 'npm run test:identifyorg-live' },
+  { name: 'NIN Level 2', cwd: paymentRoot, command: 'npm run test:nin-level2' },
+  { name: 'NGN BVN Level 2', cwd: paymentRoot, command: 'npm run test:ngn-bvn-level2' },
+  { name: 'Flutterwave BVN', cwd: paymentRoot, command: 'npm run test:flutterwave-bvn' },
+  { name: 'KYC provider failover', cwd: paymentRoot, command: 'npm run test:kyc-provider-failover' },
+
+  // Withdrawal PIN - the money-out authorisation control
+  { name: 'Withdrawal PIN', cwd: paymentRoot, command: 'npm run test:withdrawal-pin' },
+  { name: 'Withdrawal PIN (postgres)', cwd: paymentRoot, command: 'npm run test:withdrawal-pin:pg' },
+
+  // Fees and pricing honesty
+  { name: 'Fee invariants', cwd: paymentRoot, command: 'npm run test:fee-invariants' },
+  { name: 'Tiered fees', cwd: paymentRoot, command: 'npm run test:tiered-fee' },
+  { name: 'Supplier fee', cwd: paymentRoot, command: 'npm run test:supplier-fee' },
+  { name: 'Supplier payments default OFF', cwd: paymentRoot, command: 'npm run test:supplier-default-off' },
+  { name: 'USDT surcharge pricing', cwd: paymentRoot, command: 'npm run test:usdt-surcharge' },
+  { name: 'NGN off-ramp margin units', cwd: paymentRoot, command: 'npm run test:ngn-offramp-margin' },
+  { name: 'NGN fee honesty', cwd: paymentRoot, command: 'npm run test:ngn-fee-honesty' },
+  { name: 'Breet markup honesty', cwd: paymentRoot, command: 'npm run test:breet-markup-honesty' },
+  { name: 'VA fee and Bridge sweep', cwd: paymentRoot, command: 'npm run test:va-fee-and-bridge-sweep' },
+
+  // NGN rail - limits, payouts, sweeps
+  { name: 'NGN tier limit enforcement', cwd: paymentRoot, command: 'npm run test:ngn-limit-enforcement' },
+  { name: 'External funding toggle defaults', cwd: paymentRoot, command: 'npm run test:external-funding-toggle' },
+  { name: 'NGN payout destination', cwd: paymentRoot, command: 'npm run test:ngn-payout-destination' },
+  { name: 'NGN third-party payouts', cwd: paymentRoot, command: 'npm run test:ngn-third-party-payouts' },
+  { name: 'NGN off-ramp sweep address', cwd: paymentRoot, command: 'npm run test:ngn-offramp-sweep-address' },
+  { name: 'NGN sweep auto-settlement guard', cwd: paymentRoot, command: 'npm run test:ngn-sweep-autosettlement-guard' },
+  { name: 'Breet auto-settlement wallet', cwd: paymentRoot, command: 'npm run test:breet-autosettlement-wallet' },
+  { name: 'Breet withdrawal completion', cwd: paymentRoot, command: 'npm run test:breet-withdrawal-completion' },
+  { name: 'Breet withdrawal orphan recovery', cwd: paymentRoot, command: 'npm run test:breet-withdrawal-orphan' },
+  { name: 'Reconciler address reuse', cwd: paymentRoot, command: 'npm run test:reconciler-address-reuse' },
+  // Cross-repo: skips visibly when the escrow checkout is absent (a
+  // payment-only CI clone), same treatment as the Admin Hub steps.
+  { name: 'NGN worker integration', cwd: paymentRoot, command: 'npm run test:ngn-worker-integration',
+    env: { ESCROW_AGENT_ROOT: escrowAgentRoot },
+    skipIfMissing: path.join(escrowAgentRoot, 'src/services/ngnAgreementEvents.ts') },
+
+  // Foreign (Bridge) rail
+  { name: 'Foreign limit accumulates', cwd: paymentRoot, command: 'npm run test:foreign-limit-accumulates' },
+  { name: 'Foreign off-ramp balance funded', cwd: paymentRoot, command: 'npm run test:foreign-offramp-balance-funded' },
+  { name: 'Bridge sandbox (self-skips without key)', cwd: paymentRoot, command: 'npm run test:bridge-sandbox' },
+  { name: 'MoneyGram webhook (self-skips without key)', cwd: paymentRoot, command: 'npm run test:moneygram-webhook' },
+
+  // Multi-chain and corridors
+  { name: 'Four-chain off-ramp matrix', cwd: paymentRoot, command: 'npm run test:four-chains' },
+  { name: 'Celo + Stellar E2E', cwd: paymentRoot, command: 'npm run test:e2e-celo-stellar' },
+  { name: 'Ghana corridor E2E', cwd: paymentRoot, command: 'npm run test:ghs-e2e' },
+
+  // Deposits and notifications
+  { name: 'Deposit confirmation', cwd: paymentRoot, command: 'npm run test:deposit-confirmation' },
+  { name: 'WhatsApp deposit notifications', cwd: paymentRoot, command: 'npm run test:wa-deposit' },
+
+  // Platform controls and diagnostics
+  { name: 'Feature controls', cwd: paymentRoot, command: 'npm run test:feature-controls' },
+  { name: 'Admin health bypass', cwd: paymentRoot, command: 'npm run test:admin-health-bypass' },
+  { name: 'Community revenue share', cwd: paymentRoot, command: 'npm run test:community-revshare' },
+  { name: 'Error diagnostics', cwd: paymentRoot, command: 'npm run test:error-diagnostics' },
+  { name: 'Production config guards', cwd: paymentRoot, command: 'npm run test:production-config-guards' },
+
+  /**
+   * NGN agreement ledger runs embedded PostgreSQL (PGlite) and needs
+   * ~400MB headroom - it died to the OOM killer when probed alongside 51
+   * other suites on a 2GB runner, and passes 16/16 alone. Keep it late in
+   * the sequence, after the memory-light suites.
+   */
+  { name: 'NGN agreement ledger', cwd: paymentRoot, command: 'npm run test:ngn-agreement-ledger' },
+
   // ---- Whole-system and safety nets ----
   { name: 'Full system', cwd: paymentRoot, command: 'npm run test:full-system' },
   { name: 'Failure paths', cwd: paymentRoot, command: 'npm run test:failure-paths' },
@@ -272,6 +378,12 @@ async function main() {
     if (step.skipIfMissing && !(await exists(step.skipIfMissing))) {
       const now = new Date().toISOString();
       console.log(`\n↷ SKIP ${step.name} — missing ${step.skipIfMissing}`);
+      results.push({ name: step.name, command: step.command, cwd: step.cwd, status: 'skipped', durationMs: 0, startedAt: now, completedAt: now });
+      continue;
+    }
+    if (step.skipUnlessEnv && !process.env[step.skipUnlessEnv]) {
+      const now = new Date().toISOString();
+      console.log(`\n↷ SKIP ${step.name} — ${step.skipUnlessEnv} is not set (live-credential suite)`);
       results.push({ name: step.name, command: step.command, cwd: step.cwd, status: 'skipped', durationMs: 0, startedAt: now, completedAt: now });
       continue;
     }

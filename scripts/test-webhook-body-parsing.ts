@@ -90,7 +90,11 @@ async function main() {
      */
     check('fastify-raw-body still asks for unencoded bytes', /encoding: false/.test(app));
     check('and still runs before the parser', /runFirst: true/.test(app));
-    check('scoped to the webhook route', /routes: \['\/api\/webhooks\/bridge'\]/.test(app));
+    // 5f0e531 widened the list from bridge-only to every signed webhook
+    // (nomba, paystack, 9psb, flutterwave, mono, breet...). The property is
+    // unchanged: a ROUTES array exists (global: false) and bridge is in it.
+    check('scoped to the webhook routes', /global: false/.test(app)
+      && /routes: \[[\s\S]{0,600}'\/api\/webhooks\/bridge',/.test(app));
 
     /**
      * The empty-body accommodation is the reason the string parser was

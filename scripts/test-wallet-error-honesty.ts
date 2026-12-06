@@ -116,8 +116,11 @@ console.log('\n── app.ts renders a typed error correctly ──────�
 
 const appCode = strip(read('src/app.ts'));
 check('AppError statuses are honoured', /error instanceof AppError/.test(appCode));
+// The default grew one carve-out since: a body-parse SyntaxError answers
+// 400 (the caller sent malformed JSON - their error, not ours; see
+// test:webhook-body-parsing). Everything untyped still lands on 500.
 check('an untyped error still defaults to 500',
-  /err\.statusCode \?\? 500/.test(appCode),
+  /err\.statusCode \?\? \(\(error as any\)\?\.name === 'SyntaxError' \? 400 : 500\)/.test(appCode),
   'this default is why the bare Error became a 500');
 
 const sample = new AppError(503, 'Wallet creation is temporarily unavailable.', 'service_unavailable');
@@ -163,8 +166,15 @@ check('a missing quorum is not treated as a failure',
 check('an unreachable provider is a warning, not critical',
   /: 'warn'/.test(healthCode),
   'a blip must not page someone at 3am');
+/**
+ * The actionable wording moved INTO the probe when it was rewritten (the
+ * old /apps/{id} credential check never authenticated at all - see the
+ * header over probePrivyCredentials). The 401/403 message now tells the
+ * operator exactly which secret belongs to which app, in the provider.
+ */
 check('the detail names what an operator must change',
-  /PRIVY_APP_ID \/ PRIVY_APP_SECRET/.test(healthCode));
+  /PRIVY_APP_SECRET does not belong to PRIVY_APP_ID/.test(privyCode)
+  && /PRIVY_APP_ID \/ PRIVY_APP_SECRET are not set/.test(privyCode));
 
 check('the probe only runs on a DEPLOYED environment',
   /const probeEnabled = env\.APP_ENV === 'production' \|\| env\.APP_ENV === 'staging'/.test(healthCode),
@@ -173,8 +183,11 @@ check('the probe only runs on a DEPLOYED environment',
 console.log('\n── the probe is safe to run on every health poll ─────────────');
 
 check('the probe is exported', typeof mod.probePrivyCredentials === 'function');
+// GET /apps/{id} was replaced on purpose: it returns 200 for ANY secret,
+// so the probe's first assertion could never fail. GET /wallets?limit=1
+// genuinely 401s on a bad secret and is still only a read.
 check('it is a READ, not a wallet creation',
-  /\/apps\/\$\{encodeURIComponent\(appId\)\}/.test(privyCode),
+  /await get\('wallets\?limit=1'\)/.test(privyCode),
   'provisioning on a health poll would cost money, and Privy wallets cannot be deleted');
 check('it has a timeout', /AbortController/.test(privyCode) && /setTimeout\(\(\) => controller\.abort\(\)/.test(privyCode),
   'a hanging probe would hang the health endpoint');

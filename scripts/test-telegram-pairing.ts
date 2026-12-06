@@ -165,8 +165,16 @@ async function main() {
     assert(lookup.linked === true, 'telegram_user_id and channel survive the DB round trip');
     assert(lookup.paymentUserId === alice.id, 'looked-up link resolves to the right payment user');
     assert(lookup.escrowUserId === 'escrow_alice', 'escrow_user_id survives the DB round trip');
-    // Alice has no WhatsApp number, so she can pair and read but not transact.
-    assert(lookup.canTransact === false, 'telegram-only user is correctly not transactable');
+    /**
+     * REVERSED BY e8fdd21, DELIBERATELY. Alice has no WhatsApp number, and
+     * this file - written against 965ed6d - expected that to make her
+     * read-only. Commit e8fdd21 ("support standalone Telegram transactions")
+     * then made Telegram a first-class transacting channel; a phone number
+     * on another messenger was never a security control, only a leftover of
+     * WhatsApp shipping first, and the actual money controls (PIN, KYC
+     * tiers, limits) all run downstream of this flag anyway.
+     */
+    assert(lookup.canTransact === true, 'a standalone Telegram user can transact (e8fdd21)');
 
     const linkedStatus: any = await getIdentityStatus(alice.id);
     assert(linkedStatus.channels.telegram.linked === true, 'channels.telegram reports linked');

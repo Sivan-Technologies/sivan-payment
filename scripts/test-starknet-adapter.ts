@@ -180,6 +180,16 @@ async function main() {
   }
 
   // ── 6. Live chain ───────────────────────────────────────────────
+  /**
+   * Sections 6-7 talk to a real Starknet mainnet RPC. On a hermetic CI
+   * runner the free public tier answers "Unauthorized" and the suite went
+   * red on connectivity, not correctness - while sections 1-5 (felt252
+   * encoding, address validation, endpoint hygiene, decimals constants)
+   * are pure logic and belong in every run. Same opt-in flag as the
+   * Starknet E2E suite, so one switch turns on all live Starknet checks.
+   */
+  const runLive = String(process.env.RUN_LIVE_TESTNET_SUITES || '').toLowerCase() === 'true';
+  if (runLive) {
   console.log('\n══ 6. Live Chain Verification ══');
 
   const liveId = await starknetChainId({ production: true });
@@ -224,6 +234,10 @@ async function main() {
     (await isAccountDeployed(fresh, { production: true })) === false);
 
   // ── 9. Adapter registry ─────────────────────────────────────────
+  } else {
+    console.log('\n⏭  Sections 6-8 (live chain, USDC contract reads, account deployment probes) skipped - set RUN_LIVE_TESTNET_SUITES=true to include them.');
+  }
+
   console.log('\n══ 9. Adapter Registry ══');
 
   const adapter = getChainAdapter('starknet');
@@ -231,7 +245,9 @@ async function main() {
   check('the adapter validates a felt252 address', adapter.validateAddress(usdc));
   check('the adapter rejects a Solana address',
     !adapter.validateAddress('7EYnhQoR9YM3N7UoaKRoA44Uy8JeaZV3qyouov87awMs'));
-  check('isHealthy() confirms the live chain id', await adapter.isHealthy());
+  // isHealthy() is a live RPC round-trip (starknet_chainId) wearing a
+  // registry method's clothes - same gate as sections 6-8.
+  if (runLive) check('isHealthy() confirms the live chain id', await adapter.isHealthy());
 
   /**
    * transfer() must REFUSE, not simulate. Privy is Tier 2 on Starknet, so
@@ -307,6 +323,7 @@ async function main() {
    * AVNU submits the transaction itself. These assertions are what make that
    * claim real rather than a comment.
    */
+  if (runLive) {
   check('paymaster is available on mainnet', await isPaymasterAvailable({ production: true }));
 
   const tokens = await getSupportedGasTokens({ production: true });
@@ -314,6 +331,7 @@ async function main() {
 
   check('our settlement USDC is an accepted gas token',
     await isGasTokenSupported({ production: true }));
+  }
 
   /**
    * THE TWO-USDC TRAP, the Starknet form of Arbitrum's USDC.e.
@@ -325,6 +343,7 @@ async function main() {
   check('the bridged USDC is a DIFFERENT contract from ours',
     !sameFelt(bridged, STARKNET_GAS_TOKEN.mainnet));
 
+  if (runLive) {
   const nameOurs = decodeShortString(
     (await starknetCall(STARKNET_GAS_TOKEN.mainnet, SELECTOR.symbol, [], { production: true })).slice(-2)[0]
   );
@@ -335,6 +354,7 @@ async function main() {
   );
   check('the bridged token ALSO reports symbol USDC, so symbol cannot discriminate',
     bridgedSym === 'USDC', bridgedSym);
+  }
 
   /** Endpoint comes from env, never hardcoded in a caller. */
   const prevPm = process.env.AVNU_PAYMASTER_URL;
@@ -353,9 +373,11 @@ async function main() {
   check('default fee mode uses our settlement USDC',
     fm.mode === 'default' && sameFelt(fm.gasToken, STARKNET_GAS_TOKEN.mainnet));
 
+  if (runLive) {
   const health = await paymasterHealth({ production: true });
   check('paymasterHealth reports available and token supported',
     health.available && health.gasTokenSupported, JSON.stringify(health));
+  }
 
   // ── 13. Transaction construction ────────────────────────────────
   console.log('\n══ 13. Transaction Construction ══');

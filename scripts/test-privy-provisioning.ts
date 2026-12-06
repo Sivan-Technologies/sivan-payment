@@ -88,14 +88,18 @@ async function main() {
       wallet.address);
   }
 
-  console.log('\nsignup alone is still not enough');
+  console.log('\nsignup alone is enough, since de90d42');
   {
-    const error = await threw(() => ensureUserWallet('u_none', 'solana'));
-    check('a user with no payout account is refused', error !== undefined);
-    check('and is told what to add, not to complete Bridge KYC',
-      /payout bank account/i.test(error ?? ''), error);
-    check('the old Bridge wording is gone',
-      !/Complete verification before creating a wallet/i.test(error ?? ''), error);
+    /**
+     * de90d42 ships wallets at SIGNUP (auto-provision): canProvisionWallet no
+longer gates on verification level, only on a high-risk flag or a payout
+account check that positively FAILED. A fresh account is therefore
+eligible by design now - these checks assert the new line, and the risk /
+failed-check refusals below stay as the controls that still exist.
+     */
+    const wallet = await ensureUserWallet('u_none', 'solana');
+    check('a user with no payout account still gets a wallet', Boolean(wallet?.address), JSON.stringify(wallet));
+    check('with no Bridge customer attached', wallet.customerId === undefined, String(wallet.customerId));
   }
 
   console.log('\nprovisioning is idempotent');

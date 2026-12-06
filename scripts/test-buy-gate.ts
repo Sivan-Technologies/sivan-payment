@@ -178,18 +178,23 @@ function main() {
     const pg = read('src/database/postgres-database.ts');
     const body = pg.slice(pg.indexOf('async readControlTables('), pg.indexOf('async listNgnControls('));
     check('and postgres runs the five in parallel', /await Promise\.all\(\[/.test(body));
-    check('on a single pooled connection',
-      (body.match(/this\.pool\.connect\(\)/g) ?? []).length === 1);
     /**
-     * SCOPED TO THIS METHOD'S BODY, and that correction matters: the file
-     * contains 92 identical `finally { client.release(); }` lines, so a check
-     * against the whole file passed even with this method's release deleted.
-     * Mutation-testing caught it - the guard was decorative.
-     *
-     * A leaked connection here would exhaust the pool under load, which is a
-     * far worse failure than the slow response being fixed.
+     * REWRITTEN WITH THE REFACTOR: the method no longer checks out a client
+     * at all - five parallel statements cannot share one connection, so it
+     * now issues pool.query() calls, and pg releases each connection the
+     * moment its query settles. The leak the old checks guarded against
+     * (a held client never released, exhausting the pool under load) is
+     * impossible in this form, PROVIDED no manual connect() creeps back in
+     * without its release - which is exactly what is asserted.
      */
-    check('which it releases', /client\.release\(\)/.test(body));
+    check('via auto-released pool.query, not a held client',
+      // 4 direct statements + 1 via optionalQuery (its pool.query wrapper
+      // for tables that may not exist yet) = the five control tables.
+      (body.match(/this\.pool\.query\(/g) ?? []).length
+        + (body.match(/optionalQuery\(this\.pool,/g) ?? []).length >= 5
+      && !/this\.pool\.connect\(\)/.test(body));
+    check('so no client checkout can leak', !/client\.release\(\)/.test(body)
+      && !/const client/.test(body));
     check('the user is fetched by an indexed lookup', /db\.findUserById\(/.test(src));
     check('as is the customer', /db\.findCustomerByUserId\(/.test(src));
     check('the three lookups run in parallel, not in series',

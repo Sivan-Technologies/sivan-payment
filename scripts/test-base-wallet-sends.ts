@@ -32,6 +32,7 @@ import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
 import { getWalletProvider } from '../src/wallets/provider/provider-registry.js';
 import { nowIso } from '../src/shared/id.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 
 let pass = 0;
 let fail = 0;
@@ -68,6 +69,9 @@ async function main() {
     token = verified.data.token;
     const userId = verified.data.user.id;
     check('a user exists', Boolean(userId));
+    // WITHDRAWAL_PIN_ENFORCED defaults true, and a first-time sender always
+    // trips the PIN rule - enroll one the way a real user would.
+    await givenWithdrawalPin(userId);
 
     await req('PUT', '/api/admin/balance/controls', {
       transfersEnabled: true, minimumSendAmount: 5, manualReviewThreshold: 1000,
@@ -137,6 +141,7 @@ async function main() {
     const send = await req('POST', `/api/users/${userId}/balance/transfers`, {
       asset: 'usdc', network: 'base', amount: 10,
       destinationAddress: '0x6d7D2Eb4667395437739634D3382A90Fff238295',
+      pin: WITHDRAWAL_PIN,
     });
     check('the send is accepted', send.status === 200, JSON.stringify(send.body).slice(0, 200));
     check('it is NOT stuck in pending_review', send.data.status !== 'pending_review',
@@ -180,6 +185,7 @@ async function main() {
     const big = await req('POST', `/api/users/${userId}/balance/transfers`, {
       asset: 'usdc', network: 'base', amount: 60,
       destinationAddress: '0x6d7D2Eb4667395437739634D3382A90Fff238295',
+      pin: WITHDRAWAL_PIN,
     });
     check('a send OVER the review threshold is still held for review', big.data.status === 'pending_review', JSON.stringify(big.body).slice(0, 200));
 
@@ -241,6 +247,7 @@ async function main() {
     const toReject = await req('POST', `/api/users/${userId}/balance/transfers`, {
       asset: 'usdc', network: 'base', amount: 55,
       destinationAddress: '0x6d7D2Eb4667395437739634D3382A90Fff238295',
+      pin: WITHDRAWAL_PIN,
     });
     check('a second reviewable transfer is created', toReject.data.status === 'pending_review', String(toReject.data.status));
     const beforeReject = await req('GET', `/api/users/${userId}/balance/unified`);

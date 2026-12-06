@@ -38,7 +38,14 @@ async function main() {
 
   const app = await buildApp();
 
-  // Create test user with name matching the sandbox resolved name ("JOHN DOE")
+  // Create a test user whose name matches what the sandbox resolver actually
+  // returns. The comment here used to say "JOHN DOE" while the mock in
+  // ghs-banks.service.ts has returned "KWAME MENSAH" since the same commit
+  // (2f0edaa) that added this file - the two were never consistent, so the
+  // name-match verification rejected the account and every order after it
+  // 403'd on "payout account must be verified". Matching the mock keeps the
+  // verification path EXERCISED rather than bypassed: a regression in
+  // matchAccountName still turns this suite red.
   const userId = id('usr_gh_test');
   const userToken = signUserJwt({ userId });
   const authHeaders = { authorization: `Bearer ${userToken}` };
@@ -47,7 +54,7 @@ async function main() {
   await db.mutate((d) => {
     d.users.push({
       id: userId,
-      fullName: 'JOHN DOE',
+      fullName: 'KWAME MENSAH',
       country: 'GH',
       email: `${userId}@sivantech.online`,
       createdAt: now,

@@ -55,6 +55,7 @@ const {
   quoteTransfer, listUserBalanceLedger, createBalanceLedgerEntry,
 } = await import('../src/balances/balance.service.js');
 const { getWalletProvider } = await import('../src/wallets/provider/provider-registry.js');
+const { givenWithdrawalPin, WITHDRAWAL_PIN } = await import('./lib/withdrawal-pin-fixture.js');
 
 let pass = 0;
 let fail = 0;
@@ -77,8 +78,12 @@ const provider = getWalletProvider('mock') as any;
 console.log('\n── the controls now come from the fee tab ────────────────────');
 
 const controls = await getBalanceTransferControls();
-check('the minimum send amount is 5, and admin-settable',
-  controls.minimumSendAmount === 5,
+// eb251eb raised the default to $10 (new-recipient surcharge release).
+// Derived from the policy constant, not copied: what this check protects
+// is that the value flows from the fee tab / policy, not from an env var.
+const { DEFAULT_TRANSFER_MIN_SEND } = await import('../src/balances/transfer-fee-policy.js');
+check('the minimum send amount matches the fee-tab policy default, and is admin-settable',
+  controls.minimumSendAmount === DEFAULT_TRANSFER_MIN_SEND,
   `${controls.minimumSendAmount} - it must come from the fee tab, not an env var`);
 check('ethereum is disabled for transfers',
   !controls.supportedNetworks.includes('ethereum' as any),
@@ -93,9 +98,12 @@ const quote = await quoteTransfer(100);
 check('a 100 USDC transfer is quoted at $0.50', Number(quote.fee) === 0.5, quote.fee);
 check('and nets 99.50 to the recipient', Number(quote.netAmount) === 99.5, quote.netAmount);
 
+// WITHDRAWAL_PIN_ENFORCED defaults true - enroll once, present everywhere.
+await givenWithdrawalPin('user_fee');
 const transfer = await requestBalanceTransfer('user_fee', {
   asset: 'usdc', network: 'base', amount: 100,
   destinationAddress: '0xAAA0000000000000000000000000000000000002',
+    pin: WITHDRAWAL_PIN,
 } as any);
 
 check('the transfer records the fee', Number((transfer as any).fee) === 0.5, String((transfer as any).fee));
@@ -181,6 +189,7 @@ console.log('\n── a second transfer does not disturb the first ────�
 const t2 = await requestBalanceTransfer('user_fee', {
   asset: 'usdc', network: 'base', amount: 10,
   destinationAddress: '0xBBB0000000000000000000000000000000000003',
+    pin: WITHDRAWAL_PIN,
 } as any);
 check('a 10 USDC transfer pays the 0.25 floor', Number((t2 as any).fee) === 0.25, String((t2 as any).fee));
 check('and nets 9.75', Number((t2 as any).netAmount) === 9.75, String((t2 as any).netAmount));
@@ -216,6 +225,7 @@ try {
   await requestBalanceTransfer('user_fee', {
     asset: 'usdc', network: 'base', amount: 2,
     destinationAddress: '0xCCC0000000000000000000000000000000000004',
+    pin: WITHDRAWAL_PIN,
   } as any);
 } catch { refused = true; }
 check('a $6 transfer is refused below the $10 minimum', refused,
@@ -228,6 +238,7 @@ try {
   await requestBalanceTransfer('user_fee', {
     asset: 'usdc', network: 'ethereum', amount: 100,
     destinationAddress: '0xDDD0000000000000000000000000000000000005',
+    pin: WITHDRAWAL_PIN,
   } as any);
 } catch { ethRefused = true; }
 check('an ethereum transfer is refused', ethRefused,

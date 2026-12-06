@@ -162,13 +162,22 @@ console.log('\n── it runs, and cannot take the process down ─────�
 
 check('the confirmer is scheduled in server.ts', server.includes('confirmBalanceTransfers()'));
 check('it is behind its own interval setting', server.includes('TRANSFER_CONFIRM_POLL_SECONDS'));
-check('zero disables it', /TRANSFER_CONFIRM_POLL_SECONDS > 0/.test(server));
+/**
+ * The workers were refactored behind one shared registerBackgroundWorker()
+ * helper (staggered boot delay, overlap guard, unref'd timers), so the
+ * properties below now live in ONE place instead of being inlined per
+ * worker. Assert the helper's body plus the confirmer's registration
+ * through it - the invariant, not the old inline text.
+ */
+check('zero disables it',
+  /registerBackgroundWorker[\s\S]{0,600}intervalSeconds <= 0\) return/.test(server)
+  && /intervalSeconds: env\.TRANSFER_CONFIRM_POLL_SECONDS/.test(server));
 check('errors are swallowed and logged, like the settlement reconciler',
   /transfer confirmer failed/.test(server));
 check('the timer is unref\'d so it cannot hold a shutdown open',
-  (server.match(/setInterval\(tick, intervalMs\)\.unref\(\)/g) || []).length >= 2);
-check('it runs once at boot, when a missed confirmation is most likely',
-  (server.match(/void tick\(\);/g) || []).length >= 2);
+  /setInterval\(tick, intervalMs\)\.unref\(\)/.test(server) && /timer\.unref\(\)/.test(server));
+check('it runs once per cycle start, when a missed confirmation is most likely',
+  /void tick\(\);\s*setInterval\(tick/.test(server));
 check('it is NOT started from buildApp, so tests do not hit a live chain',
   !code('src/app.ts').includes('confirmBalanceTransfers'));
 

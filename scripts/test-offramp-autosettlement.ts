@@ -21,6 +21,7 @@ import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 
 let pass = 0;
 let fail = 0;
@@ -58,6 +59,7 @@ async function main() {
     const verified = await call('POST', '/api/auth/email/verify', { email, code: start.body.devCode });
     token = verified.body.token;
     const userId = verified.body.user.id;
+    await givenWithdrawalPin(userId);
     await call('PUT', `/api/users/${userId}/country`, { country: 'NG' });
 
     // The rails default to disabled; enable them as an operator would.
@@ -118,7 +120,7 @@ async function main() {
       // the payout account record for support to look up.
 
       console.log('\nAND THE ORDER STILL COMPLETES');
-      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
       check('the order is accepted', order.status === 200, `${order.status} ${JSON.stringify(order.body).slice(0, 140)}`);
       check('a deposit address was issued', Boolean(order.body?.depositAddress), String(order.body?.depositAddress));
 

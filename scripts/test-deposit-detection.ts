@@ -132,8 +132,12 @@ check('and its amount is the USDT delta', usdtRows[0]?.amount === '20.000000',
   `got ${usdtRows[0]?.amount}`);
 
 const src = fs.readFileSync(path.join(root, 'src/deposits/deposit-detection.service.ts'), 'utf8');
+// Still a closed Set literal - CNGN joined when the Celo rail landed. The
+// property being guarded is that it IS an allow-list, not its exact
+// membership, so assert the shape and that nothing reads "all tokens".
 check('the asset list is an explicit allow-list',
-  /WATCHED_ASSETS = new Set\(\['USDC', 'USDT', 'STRK'\]\)/.test(src),
+  /WATCHED_ASSETS = new Set\(\[(?:'[A-Z]+', )*'[A-Z]+'\]\)/.test(src)
+  && /if \(!WATCHED_ASSETS\.has\(asset\)\) continue;/.test(src),
   'watching every token invites dust and airdrop spam to generate alerts');
 
 console.log('\n── an unreadable balance is not a zero balance ────────────────');
