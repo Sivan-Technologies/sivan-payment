@@ -50,4 +50,9 @@ jobs:
           AUTH_DEV_SHOW_OTP: true
           CUSTOMER_APP_URL: http://127.0.0.1:3999
           USER_JWT_SECRET: ${{ secrets.CI_USER_JWT_SECRET || 'ci-test-jwt-secret-local-only' }}
+          # Admin auth fails closed (324dc71): with this unset, every
+          # admin-authenticated request is refused and the admin-surface
+          # suites cannot pass. A throwaway test value is sufficient - the
+          # mock providers only compare it for equality.
+          ADMIN_API_KEY: ${{ secrets.CI_ADMIN_API_KEY || 'ci-platform-e2e-admin-key' }}
         run: npm run test:full-platform-e2e
