@@ -55,7 +55,15 @@ export const updateNgnControlsSchema = z.object({
 });
 
 export function defaultNgnControls(): NgnControlsRecord {
-  return { id: 'global', onrampEnabled: true, offrampEnabled: true, mockProviderEnabled: true, bankSettlementEnabled: true, virtualAccountEnabled: true, activeProvider: 'breet', backupProvider: undefined, identityVerificationEnabled: true, externalFundingEnabled: true, offrampRevenueMode: env.NGN_OFFRAMP_REVENUE_MODE, thirdPartyPayoutsEnabled: false, limitEnforcementOfframp: true, limitEnforcementOnramp: true, limitEnforcementEscrow: true, maxTransactionNgn: '500000', dailyLimitNgn: '2000000', highValueReviewThresholdNgn: '1000000', maxVirtualAccountOfframpUsd: 140, updatedBy: 'system', updatedAt: nowIso() };
+  return { id: 'global', onrampEnabled: true, offrampEnabled: true, mockProviderEnabled: true, bankSettlementEnabled: true, virtualAccountEnabled: true, activeProvider: 'breet', backupProvider: undefined, identityVerificationEnabled: true,
+    /**
+     * FALSE BY DEFAULT ON PURPOSE. External funding lets a deposit that did
+     * not come from the user's own verified wallet credit their balance.
+     * That is an opt-in treasury decision, not a shipped default - the
+     * toggle suite (test:external-funding-toggle) pins this OFF so a
+     * deployment with no controls row cannot accept third-party money.
+     */
+    externalFundingEnabled: false, offrampRevenueMode: env.NGN_OFFRAMP_REVENUE_MODE, thirdPartyPayoutsEnabled: false, limitEnforcementOfframp: true, limitEnforcementOnramp: true, limitEnforcementEscrow: true, maxTransactionNgn: '500000', dailyLimitNgn: '2000000', highValueReviewThresholdNgn: '1000000', maxVirtualAccountOfframpUsd: 140, updatedBy: 'system', updatedAt: nowIso() };
 }
 
 export async function getNgnControls() {

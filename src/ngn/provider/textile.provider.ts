@@ -12,7 +12,7 @@ import {
   getTextileFxQuote,
   listTextileBanks,
 } from '../../wallets/celo/textile-fx.service.js';
-import { getAdminFeeSettings } from '../../admin/admin-fees.service.js';
+import { getEffectiveOfframpFeeConfig } from '../../wallets/celo/textile-fx.service.js';
 
 const SETTLEMENT_WALLET =
   process.env.TEXTILE_CELO_DEPOSIT_ADDRESS || '0x46eFfe0409BFE99b0435e7bb7219DC6586612345';
@@ -35,12 +35,20 @@ export class TextileNgnProvider implements NgnProviderAdapter {
     const asset = String(input.sourceCurrency ?? 'usdc').toLowerCase();
     const isCngn = asset === 'cngn';
 
-    const feeSettings = await getAdminFeeSettings();
-    const configuredNgnFee = Number(feeSettings?.ngnOfframpFeePercent ?? 0);
-    const configuredGeneralFee = Number(feeSettings?.offrampFeePercent ?? 0);
-    const feePercent = configuredNgnFee > 0
-      ? configuredNgnFee
-      : (configuredGeneralFee > 0 ? configuredGeneralFee : 1.0);
+    /**
+     * PRICED BY THE SAME ENGINE THAT SETTLES.
+     *
+     * This used to read the percent itself (with its own fallback chain
+     * ending at 1.0) and multiply, with no floor and no cap - while the
+     * settlement path, getTextileFxQuote, clamps the fee to the admin-set
+     * bank-dispersal floor and cap (defaults 200 / 1,000 NGN). On a 5,000
+     * cNGN quote the card said fee 5.00 and the user was charged 200. A
+     * quote that disagrees with its own settlement engine is not a quote,
+     * it is an estimate wearing one's clothes. Both numbers now come from
+     * getEffectiveOfframpFeeConfig and the same clamp.
+     */
+    const feeConfig = await getEffectiveOfframpFeeConfig();
+    const feePercent = feeConfig.percent;
 
     let rate = 1.0;
     let grossNgn = sourceAmount;
@@ -63,7 +71,14 @@ export class TextileNgnProvider implements NgnProviderAdapter {
       }
     }
 
-    const sivanFeeNgn = Math.round(grossNgn * (feePercent / 100) * 100) / 100;
+    const rawFeeNgn = grossNgn * (feePercent / 100);
+    let clampedFeeNgn = Math.min(Math.max(rawFeeNgn, feeConfig.minFeeFloorNgn), feeConfig.maxFeeCapNgn);
+    // Same guard as getTextileFxQuote: on a quote smaller than the floor the
+    // fee must not swallow the whole payout.
+    if (clampedFeeNgn >= grossNgn) {
+      clampedFeeNgn = Math.round(grossNgn * 0.05 * 100) / 100;
+    }
+    const sivanFeeNgn = Math.round(clampedFeeNgn * 100) / 100;
     const netNgn = Math.round((grossNgn - sivanFeeNgn) * 100) / 100;
     const feeAmountAsset = rate > 0 ? sivanFeeNgn / rate : 0;
 

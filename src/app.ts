@@ -930,7 +930,17 @@ function requiresUserAuth(method: string, url: string): boolean {
    */
   if (method === 'GET' && url.startsWith('/api/users/whatsapp-balance')) return false;
   if (url.startsWith('/api/users/whatsapp-payout-account')) return false;
-  if (method === 'GET' && url.includes('/verification-summary')) return false;
+  /**
+   * 066bac6 exempted GET /verification-summary wholesale so the chat bots
+   * could fetch it by phone number - but the service-secret branch at the
+   * TOP of the user-auth hook already waves those callers through, so the
+   * only thing this line actually changed was to stop authUser from being
+   * attached for ordinary Bearer callers. ensureOwnUser() in the handler
+   * only refuses when authUser exists, so any logged-in user could read any
+   * other user's verification level, limits and headroom by id.
+   * test:full-system names it: "one user cannot read another summary -> 200".
+   * The exemption is gone; bots keep working through the secret branch.
+   */
   if (method === 'GET' && (url.startsWith('/api/ngn/quote') || url.startsWith('/api/ghs/quote'))) return false;
   if (url.startsWith('/api/ngn/offramp/orders') || url.startsWith('/api/ghs/offramp/orders')) return false;
   if (url.startsWith('/api/ngn/utility')) return false;
