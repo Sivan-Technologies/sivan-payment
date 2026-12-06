@@ -45,33 +45,48 @@ export async function requireDeveloperApiKey(
   if (apiKey.startsWith('sk_live_sivan_') || apiKey.startsWith('sk_test_sivan_')) {
     const devAuth = await developerKeysService.authenticateKey(apiKey, endpointPath);
     if (!devAuth.valid) {
-      throw unauthorized(devAuth.reason || 'Invalid or revoked Sivan developer API key.');
+      /**
+       * The static sandbox keys below (step 3) are DEAD CODE without this
+       * check: both start with sk_test_sivan_, so this database branch
+       * intercepted them and threw on the lookup miss, and the fallback that
+       * getValidDevKeys() still deliberately maintains was unreachable. That
+       * is what broke every offline developer-gateway flow when multi-tenant
+       * keys landed.
+       *
+       * Only the exact keys getValidDevKeys() returns fall through - which
+       * means, in production, only an explicitly configured
+       * SIVAN_DEV_API_KEY. An unknown sk_test_sivan_ key is still refused
+       * right here with the database's reason.
+       */
+      if (!getValidDevKeys().has(apiKey)) {
+        throw unauthorized(devAuth.reason || 'Invalid or revoked Sivan developer API key.');
+      }
+    } else {
+      const rec = devAuth.record!;
+      (request as any).developerAuth = {
+        keyId: rec.id,
+        isLive: rec.environment === 'live',
+        developerName: rec.developerName,
+      } satisfies DeveloperAuthContext;
+
+      // Asynchronously log usage upon response
+      reply.raw.on('finish', () => {
+        const latencyMs = Date.now() - startTime;
+        developerKeysService
+          .recordUsageLog({
+            keyId: rec.id,
+            endpoint: endpointPath,
+            method: request.method,
+            statusCode: reply.statusCode || 200,
+            latencyMs,
+            ipAddress: request.ip,
+            userAgent: request.headers['user-agent'],
+          })
+          .catch(() => {});
+      });
+
+      return;
     }
-
-    const rec = devAuth.record!;
-    (request as any).developerAuth = {
-      keyId: rec.id,
-      isLive: rec.environment === 'live',
-      developerName: rec.developerName,
-    } satisfies DeveloperAuthContext;
-
-    // Asynchronously log usage upon response
-    reply.raw.on('finish', () => {
-      const latencyMs = Date.now() - startTime;
-      developerKeysService
-        .recordUsageLog({
-          keyId: rec.id,
-          endpoint: endpointPath,
-          method: request.method,
-          statusCode: reply.statusCode || 200,
-          latencyMs,
-          ipAddress: request.ip,
-          userAgent: request.headers['user-agent'],
-        })
-        .catch(() => {});
-    });
-
-    return;
   }
 
   // 2. Fallback to B2B Merchant API Keys

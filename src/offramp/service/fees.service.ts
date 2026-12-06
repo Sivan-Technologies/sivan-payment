@@ -214,7 +214,19 @@ export async function getLiquidationAddressFeePercent(input: {
    */
   sourceCurrency?: string;
 }): Promise<string | undefined> {
-  const policy = await getDefaultOfframpFeePolicy();
+  /**
+   * THE DESTINATION CURRENCY WAS DROPPED ON THE FLOOR HERE.
+   *
+   * getDefaultOfframpFeePolicy() with no argument assumes NGN, and the NGN
+   * off-ramp margin is deliberately an order of magnitude below the Bridge
+   * USD rate (0.10% vs 1.25%). So every USD liquidation address - the one
+   * caller that supplies destinationCurrency precisely so it can be priced -
+   * was created at the NGN rate, under-earning 1.15 points per withdrawal,
+   * invisibly, which is the exact failure mode the comment below describes
+   * for the USDT surcharge. The suite test:usdt-surcharge caught it: base
+   * rate came back 0.1 where the fee table says 1.25.
+   */
+  const policy = await getDefaultOfframpFeePolicy(input.destinationCurrency);
   if (!policy.enabled) return undefined;
 
   /**

@@ -406,8 +406,21 @@ export async function createNgnQuote(input: z.infer<typeof createNgnQuoteSchema>
         ? Number(feeSettingsForMarkup.ngnOfframpFeePercent)
         : Number(feeSettingsForMarkup.offrampFeePercent ?? 0))
     : 0;
-  const effectiveBreetMarkupPercent =
-    breetMarkupPercentForQuote > 0 ? breetMarkupPercentForQuote : adminConfiguredOfframpPercent;
+  /**
+   * A PROVIDER-CONFIRMED 0% IS A NUMBER, NOT A GAP.
+   *
+   * The fallback used to trigger on `percent > 0`, which cannot tell "the
+   * read failed" from "Breet answered, and the answer is zero". An operator
+   * who deliberately set 0% in the Breet dashboard was quoted the admin
+   * tab's rate instead - a margin displayed to the user that Breet was
+   * never going to deduct at settlement, overstating the fee and breaking
+   * reconciliation in the quote's favour. The fallback now needs the read
+   * to have actually failed (breetMarkupKnown false) before it reaches for
+   * the tab.
+   */
+  const effectiveBreetMarkupPercent = breetMarkupKnown
+    ? breetMarkupPercentForQuote
+    : (breetMarkupPercentForQuote > 0 ? breetMarkupPercentForQuote : adminConfiguredOfframpPercent);
 
   const breetMarkupNgn =
     input.direction === 'offramp' && revenueMode === 'breet_markup' && effectiveBreetMarkupPercent > 0

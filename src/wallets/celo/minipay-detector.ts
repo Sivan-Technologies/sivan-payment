@@ -14,7 +14,7 @@
  * where it will return false for all detection checks.
  *
  * ERC-8021 Attribution: Every transaction originating from the Mini App
- * must append the Sivan attribution suffix (celo_bafcc2e56bd7).
+ * must append the Sivan attribution suffix (celo_bdb587d550be).
  */
 
 // ---------------------------------------------------------------------------
