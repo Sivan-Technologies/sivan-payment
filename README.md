@@ -29,6 +29,15 @@ Attribution Tag: celo_bdb587d550be
 Agent Payout Wallet: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d (Block 83391488)
 
+### Built During the Hackathon (November 20 to December 6, 2026)
+
+Sivan started with core NGN/multi-chain payment rails, and during the Celo "Agents Open for Business" build window (starting November 20, 2026) we specifically built and shipped:
+• Celo Mainnet Agent Registration & Attribution: Registered ERC-8004 Agent #10089 and wired `celo_bdb587d550be` (`@celo/attribution-tags`) into all Celo transactions (`src/wallets/celo/celo-tx-builder.ts`).
+• Textile FX USDT <-> cNGN Corridor & Off-Ramp: Live Celo RFQ quotes, on-chain swap execution against Reactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`, and cNGN Treasury NIBSS bank settlement (`src/offramp/api/celo-cashout.routes.ts`, `src/offramp/service/cngn-treasury-bridge.service.ts`).
+• Zero-Gas Celo Relayer & Fee Abstraction: CIP-64 / gasless Relayer sponsoring CELO gas for end users (`src/wallets/celo/celo-gas-sponsor.service.ts`).
+• Self Agent ID Proof-of-Human Gating & x402 V2 Checkouts: `@selfxyz/agent-sdk` sybil tiering ($50 unverified cap vs $5,000 verified) and HTTP 402 settlement (`src/security/self-agent-verifier.service.ts`, `src/security/x402-facilitator.service.ts`).
+• Agent MCP Tools, WhatsApp Meta Flows & Partner Portal: JSON-RPC 2.0 MCP tools, encrypted PIN WhatsApp Service Agreements, `partners.sivantech.online` self-serve `sk_live_...` API workspace with automatic `FAILED_REFUNDED_ON_CHAIN` refunds, and Jonathan Hart's live 5.00 USDT -> ₦7,118.00 OPay proof (`8.3s`).
+
 ---
 
 ### Targeted Bounty Tracks

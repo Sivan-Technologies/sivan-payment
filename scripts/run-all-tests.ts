@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 
 interface TestSuite {
   name: string;
@@ -356,11 +357,25 @@ function runMasterTestRunner() {
   for (const suite of TEST_SUITES) {
     console.log(`▶ Running Suite: ${suite.name}...`);
     const envVars = {
+      DATABASE_PROVIDER: 'json',
+      EMAIL_PROVIDER: 'console',
+      SUPPORT_UPLOAD_PROVIDER: 'mock',
+      BRIDGE_MOCK_MODE: 'true',
+      AUTH_DEV_SHOW_OTP: 'true',
+      CUSTOMER_APP_URL: 'https://app.sivantech.online',
+      USER_JWT_SECRET: process.env.USER_JWT_SECRET || 'ci-test-jwt-secret-local-only',
       ...process.env,
       ...(suite.env || {}),
     };
 
-    const result = spawnSync('npx', suite.command.split(' '), {
+    const parts = suite.command.split(' ');
+    const bin = parts[0] === 'node'
+      ? process.execPath
+      : parts[0] === 'tsx'
+        ? path.join(process.cwd(), 'node_modules', '.bin', 'tsx')
+        : parts[0];
+
+    const result = spawnSync(bin, parts.slice(1), {
       cwd: process.cwd(),
       env: envVars,
       stdio: 'inherit',

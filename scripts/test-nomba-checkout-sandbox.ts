@@ -15,7 +15,11 @@ async function run() {
 
   // 1. Verify Configuration
   console.log('1. Checking Nomba configuration...');
-  assert.strictEqual(nombaCheckoutService.isConfigured(), true, 'Nomba credentials must be configured');
+  const isNombaConfigured =
+    (nombaCheckoutService as { isConfigured?: () => boolean }).isConfigured?.() ??
+    (nombaCheckoutService as any).provider?.isConfigured?.() ??
+    false;
+  assert.strictEqual(isNombaConfigured, true, 'Nomba credentials must be configured');
   console.log('Nomba Checkout Service is configured with valid credentials.\n');
 
   // 2. Create Balance Top-Up Checkout Order

@@ -80,11 +80,14 @@ async function run() {
   await seedTestData();
 
   // Configure dynamic settings: Sivan on-ramp margin 1.0%, provider fee 0.5%, min fee NGN 0
+  const currentSettings = await getAdminFeeSettings();
   await updateAdminFeeSettings({
+    ...currentSettings,
     ngnOnrampFeePercent: 1.0,
     ngnProviderFeePercent: 0.5,
     ngnMinimumFeeNgn: 0,
-    offrampDeveloperFeePercent: 1.0,
+    offrampFeePercent: 1.0,
+    reason: 'test-ngn-onramp-margin',
   });
 
   const settings = await getAdminFeeSettings();
@@ -111,7 +114,7 @@ async function run() {
     sourceCurrency: 'ngn',
     destinationCurrency: 'usdc',
     sourceAmount: '150000',
-    destinationNetwork: 'polygon',
+    network: 'polygon',
   });
 
   const metadata = onrampQuote.metadata as any;
@@ -137,7 +140,7 @@ async function run() {
     sourceCurrency: 'usdc',
     destinationCurrency: 'ngn',
     sourceAmount: '100',
-    sourcePaymentRail: 'polygon',
+    network: 'polygon',
   });
 
   const offrampMeta = offrampQuote.metadata as any;

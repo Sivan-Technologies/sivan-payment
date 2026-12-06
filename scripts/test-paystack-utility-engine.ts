@@ -269,8 +269,8 @@ async function main() {
   ok('routing electricity to an airtime-only provider is refused');
 
   setUtilityRouting({
-    routes: { airtime: ['paystack'], data: ['paystack'], electricity: ['paystack'] },
-    failover: { airtime: true, data: true, electricity: false },
+    routes: { airtime: ['paystack'], data: ['paystack'], electricity: ['paystack'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: true, data: true, electricity: false, cable_tv: false, betting: false },
   });
   assert.equal(getProviderChainForService('airtime')[0].name, 'paystack');
   ok('each service resolves to its own configured primary');

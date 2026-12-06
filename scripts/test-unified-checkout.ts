@@ -169,7 +169,7 @@ async function runEndToEndCheckoutTest() {
       (e.transferId || e.entry?.transferId) === `checkout_dep_${mockSettledRef}`
   );
   assert(Boolean(foundEntry), 'Ledger contains transferId checkout_dep_' + mockSettledRef);
-  assert((foundEntry?.amount || foundEntry?.entry?.amount) === '5000.00', 'Ledger entry amount is 5000.00 NGN');
+  assert((foundEntry?.amount || (foundEntry as any)?.entry?.amount) === '5000.00', 'Ledger entry amount is 5000.00 NGN');
 
   // Replay attempt: duplicate webhook or retry claim
   const result2 = await sivanCheckoutService.processCheckoutSuccess(mockVerification);
@@ -180,7 +180,7 @@ async function runEndToEndCheckoutTest() {
   const ledgerAfterReplay = await listUserBalanceLedger(testUserId);
   const matchCount = ledgerAfterReplay.filter(
     (e: any) =>
-      (e.entry?.transferId || e.transferId) === `checkout_dep_${mockSettledRef}`
+      ((e as any).entry?.transferId || e.transferId) === `checkout_dep_${mockSettledRef}`
   ).length;
   assert(matchCount === 1, 'Duplicate replay did not add a second ledger entry (100% idempotent)');
 

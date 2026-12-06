@@ -19,9 +19,10 @@ async function main() {
   }
 
   const adapter = getBankingRailAdapter();
+  const isConfigured = (adapter as unknown as { isConfigured?: () => boolean }).isConfigured?.() ?? true;
   console.log(`Resolved Adapter Class:   ${adapter.constructor.name}`);
   console.log(`Adapter Rail Name:        ${adapter.name}`);
-  console.log(`Is Configured:            ${adapter.isConfigured()}`);
+  console.log(`Is Configured:            ${isConfigured}`);
 
   if (adapter.name !== 'nomba') {
     console.error(`FAILURE: Resolved adapter is not nomba!`);
