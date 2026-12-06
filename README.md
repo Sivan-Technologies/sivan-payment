@@ -50,17 +50,19 @@ First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a793
 • Sivan Implementation: Self Agent ID verification gate powered by `@selfxyz/agent-sdk`. Sivan requires external autonomous agents to prove human backing before initiating high-value Service Agreements or fiat off-ramp disbursements, blocking sybil attacks and bot liquidity drain.
 • Key Code Files and Line Links:
   - `src/security/self-agent-verifier.service.ts`: Core verifier integrating `@selfxyz/agent-sdk` with Celo Registry `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`.
-  - `src/developer-gateway/developer-gateway.routes.ts` (Lines 111-125): Agent invocation tier gate enforcing $50 limit for unverified bots.
-  - `src/developer-gateway/developer-gateway.routes.ts` (Lines 267-289): Gate on programmatic transfers and Service Agreements.
-  - `src/offramp/api/celo-cashout.routes.ts` (Lines 176-183): Gate on fiat bank cashout redemption.
+  - `src/developer-gateway/developer-gateway.routes.ts` (Lines 171-186): Agent invocation tier gate enforcing $50 limit for unverified bots.
+  - `src/developer-gateway/developer-gateway.routes.ts` (Lines 563-584): Gate on programmatic transfers and Service Agreements.
+  - `src/offramp/api/celo-cashout.routes.ts` (Lines 181-185): Gate on fiat bank cashout redemption.
   - `scripts/test-self-agent-verifier.ts`: 5-stage automated test suite verifying tier rejection and authorization.
 
 3. Named User & Real Job Done Verification
-• Named User: Alex Agwoko (Independent UX Designer, agwokoalex@gmail.com)
-• Real Job Done: Autonomous payment for completed mobile app wireframe & UX audit milestone ($20 USDT). Client locks $20 USDT on Celo Mainnet. Upon deliverable approval, Sivan releases funds, converts USDT via Textile FX RFQ to cNGN (1 USDT = 1495.50 cNGN), and dispatches 29,910 NGN directly to Alex's bank account in under 2 minutes.
-• Proof-of-Human Gate ($70 vs $50 Limit): Demonstrates Self Protocol gating where an unverified bot attempting a $70 agreement is strictly blocked (`SELF_AGENT_ID_REQUIRED`), while a verified human-backed agent is authorized up to $5,000.
-• Efficiency Savings: Saves ~72 hours (under 2 minutes vs 3 to 5 business days for SWIFT) and saves $15.00 in wire fees (which would have consumed 75% of a $20 payout!).
-• Reproducible Test: `npx tsx scripts/test-named-user-hackathon-flow.ts` (100% Passed)
+• Named User: Jonathan Hart (Independent QA Auditor, spextaroxy@gmail.com)
+• Real Job Done: Live NGN Payout & Onboarding QA Audit under Service Agreement `SIV-051643-B3AA` (`5.00 USDT` principal; `5.075 USDT` funded via x402; `4.935 USDT` net settlement). Upon deliverable review, Sivan releases the contract on Celo Mainnet, swaps `4.935 USDT -> 7,168.053544 cNGN` via Textile FX Reactor (`0xc0b128...3bd7`, rate `1 USDT = 1,452.49 cNGN`), pays out `cNGN` to Jonathan (`0xf70d43...6ee9`), sponsors his gas automatically via Sivan Relayer (`0x9b4d61...f596`, `$0.00` user gas), and settles `7,268.00 cNGN` (`₦7,118.00` net after `₦150.00` flat NIBSS transfer fee) into his OPay account via Nomba in `8.3 seconds` (`0x9bec40...20f0`).
+• Proof-of-Human Gate ($50 vs $5,000 Limit): Demonstrates Self Protocol gating where an unverified bot attempting a $70+ agreement is blocked (`SELF_AGENT_ID_REQUIRED`), while a verified human-backed agent is authorized up to $5,000.
+• Before vs After Wire Fees & Time:
+  - Before (Traditional International Bank Wire / SWIFT): `$15.00 to $35.00+` wire fee plus FX spread and `3 to 5 business days` settlement delay — making a `$5.00` micro-contractor payout impossible (`100%+` consumed by wire fees).
+  - After (Sivan Ai on Celo Mainnet + Textile FX + NIBSS): `$0.00` gas fee for Jonathan, `₦150.00` (`~$0.10`, under `2.1%`) flat NIBSS bank transfer fee, and `8.3 seconds` end-to-end cNGN-to-OPay bank settlement (`2026-12-05T16:22:09Z` to `16:22:17Z`).
+• Reproducible Test: `./node_modules/.bin/tsx scripts/test-named-user-hackathon-flow.ts`
 
 ---
 
@@ -70,26 +72,27 @@ Autonomous AI agents live on-chain and hold crypto (USDC, USDT, CELO), but physi
 
 Sivan Payment Ai bridges this divide as an open-source, non-custodial financial execution rail:
 
-1. External Agents Connect via MCP: External agents (Claude Desktop, Cursor, ElizaOS, Aigora) call Sivan MCP tools to lock funds in conditional Service Agreements.
+1. External Agents Connect via MCP: External agents (ChatGPT, Claude Desktop, Cursor, ElizaOS, Errand) call Sivan MCP tools to lock funds in conditional Service Agreements.
 2. Transparent Conversion via Textile FX: Converts USDT/USDC into cNGN at live market rates, or applies strict 1:1 parity for cNGN holders.
-3. Source-Withholding Protocol Fee: Deducts standard 1% platform fee directly into the Sivan Celo Treasury Vault (`0x46eFfe0409BFE99b0435e7bb7219DC6586612345`).
+3. Gasless Contractor Experience: Sivan's Celo Relayer (`0x83ecb9f40BFAC6Cca29A6a96CAB928fa32599878`) auto-sponsors CELO gas (`celo_bdb587d550be`), so contractors never need CELO tokens to withdraw cNGN to their local bank.
 4. Instant Bank Settlement: Instructs licensed Nigerian banking partners (Nomba and 9PSB) to disburse net Naira into the contractor bank account in under 1 to 2 minutes via NIBSS.
 5. Sybil-Proof Protection: Untrusted bots without Proof of Human are capped at $50 USD. Verified human-backed agents unlock full $5,000 USD tier access.
 
 ---
 
-## Real-World Case Study (Rubric Requirement)
+## Real-World Case Study (Live Celo Mainnet + OPay Proof)
 
-• Named Client / Business: Sivan Technologies / African Web3 Dev Guild
-• Named Contractor: Samson Micheal (Smart Contract Engineer, Remote / Global)
-• Real Job Done: Comprehensive Celo smart contract code review and test suite execution.
-• Payment Flow:
-  - Agreed Milestone: $20.00 USDC on Celo Mainnet.
-  - Live Textile Conversion Rate: 1 USDC = ₦1,400.
-  - Gross Naira: ₦28,000.00.
-  - Sivan Protocol Fee: ₦200.00 (retained in Sivan Treasury).
-  - Net Bank Payout: ₦27,800.00 delivered to Nigerian bank account via NIBSS in under 2 minutes.
-  - Economic Impact: Saved 12% in traditional international bank wire fees and reduced settlement time from 4 business days to under 2 minutes.
+• Named Client / Buyer: Sivan Marketplace Agent (`via ChatGPT + Sivan MCP`)
+• Named Contractor / Beneficiary: Jonathan Hart (QA Auditor, Nigeria, spextaroxy@gmail.com)
+• Real Job Done: Live NGN Payout & Onboarding QA Audit (`Service Agreement SIV-051643-B3AA`)
+• Live Settlement Flow (December 5, 2026):
+  - Agreed Principal: `5.00 USDT` (`5.075 USDT` funded; `4.935 USDT` settled after fee).
+  - Textile FX On-Chain Swap: `4.935 USDT -> 7,168.053544 cNGN` (`0xc0b128...3bd7`, Block `84568620`).
+  - On-Chain Payout to Contractor: `7,168.053544 cNGN` delivered to Jonathan's wallet `0xB23F...Ee7` (`0xf70d43...6ee9`, Block `84568622`).
+  - Zero-Gas Relayer Sponsorship: `0x9b4d61...f596` (Block `84586973`, user paid `$0.00` gas).
+  - Off-Ramp Withdrawal Intent (`cngn_be201f9e-4058-46b7-a142-50072c6496a9`): `7,268.00 cNGN` debited on Celo (`0x9bec40...20f0`, Block `84586976`), minus `₦150.00` flat transfer fee.
+  - Net Bank Credit: `₦7,118.00` settled into Jonathan's OPay account (`NIBSS / NIP` via Nomba ref `API-TRANSFER-09002-aab6a7b8-5b6c-4908-a371-c27c2e6af2e5`) in `8.3 seconds` (`16:22:09.509Z` -> `16:22:17.939Z`).
+  - Economic Impact: Saved `$15.00 to $35.00+` in international wire fees (turning an unviable `$5` wire into a `97.9%` net payout) and cut settlement time from `3 to 5 business days` down to `8.3 seconds`.
 
 ---
 
@@ -183,9 +186,14 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 
 | Purpose / Rail | Transaction Hash | Block | Target Contract / Address | ERC-8021 Tag in Calldata |
 | :--- | :--- | :--- | :--- | :--- |
-| First ERC-8021 Tagged Tx | [0xc339a4...357d](https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d) | 83391488 | `0x83ecb9f40BFAC6Cca29A6a96CAB928fa32599878` | `celo_bdb587d550be` (Verified) |
-| Textile FX Swap (1 USDT to cNGN) | [0x7af323...5831](https://celoscan.io/tx/0x7af3234a72ece0f0611f6dccf571c781226325eeb96ae30e4eed10fc02de5831) | 84210735 | `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3` (Textile Reactor) | `celo_bdb587d550be` (Verified) |
+| Jonathan 7,268 cNGN Withdrawal -> OPay (₦7,118) | [0x9bec40...20f0](https://celoscan.io/tx/0x9bec40e5ab675b913779675b82ea723af65ed3a1ac1534231eb96c65d73720f0) | 84586976 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |
+| Zero-Gas Relayer CELO Sponsorship -> Jonathan | [0x9b4d61...f596](https://celoscan.io/tx/0x9b4d61325de928396347ea9f632018083a2a95064befc4b40cd3256780b1f596) | 84586973 | `0xB23F84e666F999722e3444A7A71d6b783D428Ee7` (Contractor) | `celo_bdb587d550be` (Verified) |
+| Agreement `SIV-051643-B3AA` Payout (7,168.05 cNGN) | [0xf70d43...6ee9](https://celoscan.io/tx/0xf70d43057ad88fc9c52dacf560d8cd120713e42393b3bfbf32b800b339686ee9) | 84568622 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |
+| Textile FX Swap (4.935 USDT -> 7,168.05 cNGN) | [0xc0b128...3bd7](https://celoscan.io/tx/0xc0b1287bda7631725c31c8cbd2181f4f6dc01bb4623f4f00cdb2fe6ac5813bd7) | 84568620 | `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3` (Textile Reactor) | `celo_bdb587d550be` (Verified) |
+| Textile FX USDT Approval | [0xa313ba...258c](https://celoscan.io/tx/0xa313baab118e0c44e3c79dd7ead83ac7d119b84ee10e10c5817299eb1bac258c) | 84568619 | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` (USDT) | `celo_bdb587d550be` (Verified) |
 | cNGN Utility (200 cNGN MTN Airtime) | [0xd12f0b...7799](https://celoscan.io/tx/0xd12f0b08bdc8e7f1737f2f61701017748b1151ec66c2318fb128e0b4b8667799) | 84297032 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |
+| Textile FX Swap (1 USDT -> cNGN) | [0x7af323...5831](https://celoscan.io/tx/0x7af3234a72ece0f0611f6dccf571c781226325eeb96ae30e4eed10fc02de5831) | 84210735 | `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3` (Textile Reactor) | `celo_bdb587d550be` (Verified) |
+| First ERC-8021 Tagged Tx | [0xc339a4...357d](https://celoscan.io/tx/0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d) | 83391488 | `0x83ecb9f40BFAC6Cca29A6a96CAB928fa32599878` | `celo_bdb587d550be` (Verified) |
 | External Partner (Errand: 2,000 cNGN -> NGN 1,850 OPay) | [0xe68f82...c0dd](https://celoscan.io/tx/0xe68f82a1f0e964bb8608e2610fafa315e60a4818e49d234fd59bc871c8bac0dd) | 84402617 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | External partner wallet |
 
 • ERC-8004 Registry (Celo Mainnet): https://8004scan.io/agents/celo/10089
