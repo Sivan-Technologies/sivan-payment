@@ -40,7 +40,8 @@ const baseEnv = {
   SUPPORT_UPLOAD_PROVIDER: 'mock',
   BRIDGE_MOCK_MODE: 'true',
   AUTH_DEV_SHOW_OTP: 'true',
-  CUSTOMER_APP_URL: 'https://app.sivantech.online'
+  CUSTOMER_APP_URL: 'https://app.sivantech.online',
+  USER_JWT_SECRET: process.env.USER_JWT_SECRET || 'ci-test-jwt-secret-local-only'
 };
 
 const paymentSteps: Step[] = [

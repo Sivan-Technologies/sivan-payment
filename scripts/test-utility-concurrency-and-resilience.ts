@@ -163,8 +163,8 @@ async function run(): Promise<void> {
   registerUtilityProvider(mockSecondary);
 
   setUtilityRouting({
-    routes: { airtime: ['mock_primary', 'mock_secondary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: true, data: false, electricity: false },
+    routes: { airtime: ['mock_primary', 'mock_secondary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: true, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   // Seed test data plans
@@ -437,8 +437,8 @@ async function run(): Promise<void> {
   registerUtilityProvider(safeFallback);
 
   setUtilityRouting({
-    routes: { airtime: ['timeout_primary', 'safe_secondary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: true, data: false, electricity: false },
+    routes: { airtime: ['timeout_primary', 'safe_secondary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: true, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   let threwTimeout = false;
@@ -515,8 +515,8 @@ async function run(): Promise<void> {
   registerUtilityProvider(rejectingProvider);
 
   setUtilityRouting({
-    routes: { airtime: ['rejecting_primary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: false, data: false, electricity: false },
+    routes: { airtime: ['rejecting_primary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: false, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   let rejectionCaught = false;
@@ -557,8 +557,8 @@ async function run(): Promise<void> {
   });
 
   setUtilityRouting({
-    routes: { airtime: ['mock_primary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: false, data: false, electricity: false },
+    routes: { airtime: ['mock_primary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: false, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   let simulatedDebitErrorTriggered = false;
@@ -811,8 +811,8 @@ async function run(): Promise<void> {
   };
   registerUtilityProvider(crashProvider);
   setUtilityRouting({
-    routes: { airtime: ['crash_primary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: false, data: false, electricity: false },
+    routes: { airtime: ['crash_primary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: false, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   const unknownErrKey = `idem_unknown_err_${Date.now()}`;
@@ -941,8 +941,8 @@ async function run(): Promise<void> {
   registerUtilityProvider(floatExhaustedPrimary);
   registerUtilityProvider(paystack404Secondary);
   setUtilityRouting({
-    routes: { airtime: ['float_exhausted_primary', 'paystack_404_secondary'], data: ['mock_primary'], electricity: ['mock_primary'] },
-    failover: { airtime: true, data: false, electricity: false },
+    routes: { airtime: ['float_exhausted_primary', 'paystack_404_secondary'], data: ['mock_primary'], electricity: ['mock_primary'], cable_tv: ['nomba'], betting: ['nomba'] },
+    failover: { airtime: true, data: false, electricity: false, cable_tv: false, betting: false },
   });
 
   await assert.rejects(

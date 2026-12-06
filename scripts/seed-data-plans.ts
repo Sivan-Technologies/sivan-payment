@@ -77,7 +77,11 @@ export const VERIFIED_DATA_PLANS = [
 
 async function seed() {
   console.log(`Seeding ${VERIFIED_DATA_PLANS.length} verified data plans...`);
-  const updated = await updateUtilityDataPlans(VERIFIED_DATA_PLANS, 'admin_system_seed', { replaceAll: true });
+  const updated = await updateUtilityDataPlans(
+    VERIFIED_DATA_PLANS.map((plan) => ({ ...plan, updatedBy: 'admin_system_seed' })),
+    'admin_system_seed',
+    { replaceAll: true }
+  );
   console.log(`Successfully seeded ${updated.length} plans.`);
 }
 

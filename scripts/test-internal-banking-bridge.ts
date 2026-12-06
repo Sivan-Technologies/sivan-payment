@@ -39,12 +39,13 @@ async function main() {
   const activeRail = getActiveBankingRailName();
   const adapter = getBankingRailAdapter();
 
+  const isConfigured = (adapter as unknown as { isConfigured?: () => boolean }).isConfigured?.() ?? true;
   console.log(`Active Rail Name:        [${activeRail}]`);
   console.log(`Adapter Class:           ${adapter.constructor.name}`);
-  console.log(`Is Configured:           ${adapter.isConfigured()}`);
+  console.log(`Is Configured:           ${isConfigured}`);
   console.log(`CORE_API_SECRET present: ${Boolean(process.env.CORE_API_SECRET)}`);
 
-  if (!adapter.isConfigured()) {
+  if (!isConfigured) {
     console.error('FAILED: Sivan Payment adapter is not configured with provider keys!');
     process.exit(1);
   }

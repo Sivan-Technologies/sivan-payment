@@ -49,4 +49,5 @@ jobs:
           BRIDGE_MOCK_MODE: true
           AUTH_DEV_SHOW_OTP: true
           CUSTOMER_APP_URL: http://127.0.0.1:3999
+          USER_JWT_SECRET: ${{ secrets.CI_USER_JWT_SECRET || 'ci-test-jwt-secret-local-only' }}
         run: npm run test:full-platform-e2e

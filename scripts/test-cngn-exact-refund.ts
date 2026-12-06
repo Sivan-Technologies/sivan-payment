@@ -62,21 +62,22 @@ async function run() {
       accountName: 'EXACT REFUND TEST',
     }),
     evaluateFraud: async () => ({
-      verdict: 'ALLOW',
-      score: 0.01,
+      verdict: 'allow',
+      riskScore: 0.01,
       evaluationId: 'eval_ok',
       reasons: [],
-      failClosed: false,
+      factors: { ipRisk: 0, deviceRisk: 0, velocityRisk: 0, graphRisk: 0 },
+      evaluatedAt: new Date().toISOString(),
     }),
     getAvailableFloatNgn: async () => 500_000,
-    getAdapter: () => ({
+    getAdapter: (() => ({
       name: 'nomba',
       createTransfer: async () => {
         if (payoutMode === 'timeout') throw new Error('ETIMEDOUT');
         return { status: 'pending', providerRef: 'ref_rev_1', providerTransferId: 'pt_rev_1' };
       },
       getTransfer: async () => ({ status: 'pending', providerRef: 'ref_rev_1' }),
-    }),
+    })) as any,
     refundBroadcaster: async (params) => {
       refundCalls.push(params);
       if (refundMode === 'PENDING_TOPUP') {
@@ -108,11 +109,12 @@ async function run() {
     bridge,
     verifyTarget: async () => ({ customerName: 'Test Meter' }),
     evaluateFraud: async () => ({
-      verdict: 'ALLOW',
-      score: 0.01,
+      verdict: 'allow',
+      riskScore: 0.01,
       evaluationId: 'eval_u',
       reasons: [],
-      failClosed: false,
+      factors: { ipRisk: 0, deviceRisk: 0, velocityRisk: 0, graphRisk: 0 },
+      evaluatedAt: new Date().toISOString(),
     }),
     fulfillUtility: async () => {
       throw new Error('VTpass provider down');

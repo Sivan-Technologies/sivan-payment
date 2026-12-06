@@ -87,14 +87,14 @@ async function run() {
   const q3 = await developerKeysService.authenticateKey(quotaKey.secretKey);
   check('1st request passes quota', q1.valid === true);
   check('2nd request passes quota', q2.valid === true);
-  check('3rd request exceeds quota and is rejected', q3.valid === false && q3.reason?.includes('quota'));
+  check('3rd request exceeds quota and is rejected', q3.valid === false && Boolean(q3.reason?.includes('quota')));
 
   console.log('\n--- 3. Immediate Key Revocation ---');
   const revokeSuccess = await developerKeysService.revokeKey(scopedKey.record.id, 'Compliance test revoke');
   check('revokeKey returns true', revokeSuccess === true);
 
   const authRevoked = await developerKeysService.authenticateKey(scopedKey.secretKey);
-  check('revoked key is immediately refused', authRevoked.valid === false && authRevoked.reason?.includes('revoked'));
+  check('revoked key is immediately refused', authRevoked.valid === false && Boolean(authRevoked.reason?.includes('revoked')));
 
   console.log('\n--- 4. Request Logging and Analytics ---');
   await developerKeysService.recordUsageLog({

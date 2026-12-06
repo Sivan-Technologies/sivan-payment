@@ -106,11 +106,11 @@ async function run() {
 
   const svc = new CngnTreasuryBridgeService({
     useMemoryStore: true,
-    rpcCall: async (method) => {
+    rpcCall: (async (method: string) => {
       if (method === 'eth_getTransactionReceipt') return mockReceipt;
       if (method === 'eth_getBlockByNumber') return { timestamp: `0x${mockBlockTsSec.toString(16)}` };
       return null;
-    },
+    }) as any,
     resolveAccount: async (bankCode, accountNumber) => ({
       bankCode,
       accountNumber,
