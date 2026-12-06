@@ -148,7 +148,19 @@ export async function scanForDeposits(): Promise<DepositScanOutcome> {
   const scannedAddressNetworks = new Set<string>();
 
   for (const wallet of wallets) {
-    const { provider, providerName } = providerFor(wallet);
+    let provider: ReturnType<typeof getWalletProvider>;
+    let providerName: string;
+    try {
+      ({ provider, providerName } = providerFor(wallet));
+    } catch (err) {
+      console.warn('[deposit_detection.unsupported_provider]', {
+        walletId: wallet.id,
+        provider: wallet.provider ?? activeProviderName,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      outcome.unreadable += 1;
+      continue;
+    }
     // Every network this one key can receive on, not just the filed chain.
     const networks = networksServedByWallet(wallet.chain);
 

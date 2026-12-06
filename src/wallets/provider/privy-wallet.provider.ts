@@ -1264,17 +1264,21 @@ export class PrivyWalletProvider implements WalletProvider {
     // transfer that either reverts or lands somewhere nobody is watching.
     const caip2 = isProduction(input.networkMode) ? caip.mainnet : caip.testnet;
 
-    const signingKey = loadAuthorizationPrivateKey(
-      process.env.PRIVY_AUTHORIZATION_PRIVATE_KEY || env.PRIVY_AUTHORIZATION_PRIVATE_KEY
-    );
+    const isExternalEvmNative = input.providerWalletId?.startsWith('evm_');
+    const signingKey = isExternalEvmNative
+      ? undefined
+      : loadAuthorizationPrivateKey(
+          process.env.PRIVY_AUTHORIZATION_PRIVATE_KEY || env.PRIVY_AUTHORIZATION_PRIVATE_KEY
+        );
 
-    // WITHOUT A SIGNING KEY, SAY SO - DO NOT PRETEND.
+    // WITHOUT A SIGNING KEY (OR FOR EXTERNAL SELF-CUSTODY EVM WALLETS), SAY SO - DO NOT PRETEND.
     //
     // This branch is the honest one and stays. A user-owned Privy wallet
     // cannot be moved by app credentials alone: signing returns 401 "No valid
     // authorization keys or user signing keys available". If Sivan holds no
-    // delegated signer, the transaction genuinely needs the user, and
-    // returning a payload for them to sign is the truthful shape.
+    // delegated signer (or the wallet is an external evm_native address), the
+    // transaction genuinely needs the user, and returning a payload for them
+    // to sign is the truthful shape.
     if (!signingKey) {
       return {
         provider: this.name,
@@ -1289,6 +1293,9 @@ export class PrivyWalletProvider implements WalletProvider {
           toAddress: input.toAddress,
           reference: input.reference,
           rpcMethod: input.chain === 'solana' ? 'signAndSendTransaction' : 'eth_sendTransaction',
+          ...(isExternalEvmNative
+            ? { reason: 'External self-custody wallet cannot be signed by Sivan; sign from your own wallet.' }
+            : {}),
         },
       };
     }
