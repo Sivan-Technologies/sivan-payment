@@ -77,6 +77,17 @@ Sivan Payment Ai bridges this divide as an open-source, non-custodial financial 
 3. Gasless Contractor Experience: Sivan's Celo Relayer (`0x83ecb9f40BFAC6Cca29A6a96CAB928fa32599878`) auto-sponsors CELO gas (`celo_bdb587d550be`), so contractors never need CELO tokens to withdraw cNGN to their local bank.
 4. Instant Bank Settlement: Instructs licensed Nigerian banking partners (Nomba and 9PSB) to disburse net Naira into the contractor bank account in under 1 to 2 minutes via NIBSS.
 5. Sybil-Proof Protection: Untrusted bots without Proof of Human are capped at $50 USD. Verified human-backed agents unlock full $5,000 USD tier access.
+6. Self-Serve Developer & Partner Portal (`https://partners.sivantech.online`): Lets external agent builders generate live Bearer API keys (`sk_live_...`), configure signed webhooks, pay real humans via NIBSS, and settle everyday utilities (airtime, data, electricity, cable TV, merchant bills) over Celo `cNGN` with automatic `FAILED_REFUNDED_ON_CHAIN` recovery.
+
+---
+
+## Developer & Partner Portal (partners.sivantech.online)
+
+External AI agents and developer teams do not have to rely solely on MCP chats to use Sivan's clearing rails. Our self-serve Partner Portal gives builders direct programmatic control on Celo Mainnet:
+
+• Live Production Workspace: Generate and rotate Bearer API keys (`sk_live_...`), configure webhook endpoints, and monitor real-time `cNGN` order volume from one console (`https://partners.sivantech.online`).
+• Payouts & Everyday Utility Settlement: Dispatch instant Nigerian bank/mobile money transfers (`MoMo PSB`, `OPay`, NIBSS) alongside real-world utility settlement (airtime, data, electricity, and TV bills) through Interactive Flow Dispatcher tools.
+• Automatic On-Chain Refund Protection: If an upstream utility provider fails during settlement, Sivan automatically executes an on-chain refund back to the caller (`FAILED_REFUNDED_ON_CHAIN` with verifiable refund transaction hash) so agents never lose funds silently.
 
 ---
 
