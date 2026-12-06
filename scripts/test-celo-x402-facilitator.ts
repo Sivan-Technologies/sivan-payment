@@ -29,6 +29,9 @@ async function runCeloX402Tests() {
   assert.equal(challenge.x402.network, CELO_MAINNET_EIP155, 'Network is Celo Mainnet (eip155:42220)');
   assert.equal(challenge.x402.payTo, SIVAN_CELO_AGENT_ADDRESS, 'Payout address is Sivan Agent #10089 vault');
   assert.equal(challenge.x402.asset, CELO_ASSETS.USDC.address, 'Asset address is Celo USDC');
+  assert.equal(challenge.x402.extra?.name, 'USDC', 'Celo USDC EIP-712 domain name must match USDC');
+  assert.equal(challenge.x402.extra?.version, '2', 'Celo USDC EIP-712 version is 2');
+  assert.equal(challenge.x402.maxTimeoutSeconds, 300, 'Challenge exposes maxTimeoutSeconds for Celo facilitator');
   assert.equal(challenge.x402.amount, '5000', 'Amount is 5000 units (0.005 USDC)');
   assert.equal(challenge.x402.extra?.agentId, SIVAN_CELO_AGENT_ID, 'Agent ID is 10089');
   assert.equal(challenge.x402.extra?.attributionTag, SIVAN_CELO_ATTRIBUTION_TAG, 'Attribution tag is celo_bdb587d550be');
@@ -160,8 +163,20 @@ async function runCeloX402Tests() {
   assert.equal(caps.x402Facilitator.attributionTag, 'celo_bdb587d550be');
   console.log('✓ Discovery manifest correctly publishes x402 V2 facilitator capabilities on Celo.');
 
+  // Step 9: Production mode refuses missing/mock X402_API_KEY instead of returning fake tx hash
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    const prodGuardRes = await settleX402Payment(samplePaymentPayload, challenge.x402, 'mock');
+    assert.equal(prodGuardRes.success, false, 'Production must reject mock X402_API_KEY');
+    assert.ok(prodGuardRes.error?.includes('X402_API_KEY'), 'Error names missing X402_API_KEY');
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+  }
+  console.log('✓ Production guard refuses mock settlement when X402_API_KEY is absent.');
+
   console.log('====================================================');
-  console.log('✓ All 8 Celo Hosted x402 Facilitator tests PASSED!');
+  console.log('✓ All 9 Celo Hosted x402 Facilitator tests PASSED!');
   console.log('====================================================');
 
   await app.close();

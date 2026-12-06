@@ -12,7 +12,7 @@ Autonomous Financial Settlement Layer, Service Agreement Coordination and Fiat O
 [![Model Context Protocol: JSON-RPC 2.0](https://img.shields.io/badge/MCP-JSON--RPC%202.0-purple.svg)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Landing Site](https://sivantech.online) . [Agent Portal](https://agent.sivantech.online) . [API Docs](https://docs.sivantech.online) . [Production App](https://app.sivantech.online) . [Telegram Payment Bot](https://t.me/SivanAi_bot) . [WhatsApp Payment Bot](https://wa.me/message/GGKZ6SJCZT67K1) . [Celo Agent Registry #10089](https://8004scan.io/agents/celo/10089)
+[Landing Site](https://sivantech.online) . [Demo Video](https://youtu.be/Xl5WXtjMbKo) . [Agent Portal](https://agent.sivantech.online) . [Partner Portal](https://partners.sivantech.online) . [API Docs](https://docs.sivantech.online) . [Production App](https://app.sivantech.online) . [Telegram Payment Bot](https://t.me/SivanAi_bot) . [WhatsApp Payment Bot](https://wa.me/message/GGKZ6SJCZT67K1) . [Celo Agent Registry #10089](https://8004scan.io/agents/celo/10089)
 
 </div>
 
@@ -27,8 +27,10 @@ Project Slug: sivan-ai-55419
 Celo Mainnet Agent ID: #10089 (ERC-8004)
 Self Agent ID (Proof of Human): #271 (Agent Key 0x015aa4D20356F57917727A5caf9B10274b0ec9A0, Verified on Celo Mainnet until Dec 6, 2027)
 Attribution Tag: celo_bdb587d550be
-Agent Payout Wallet: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
+Agent Payout / x402 PayTo Wallet: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
+Demo Video (1080p): https://youtu.be/Xl5WXtjMbKo
 First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d (Block 83391488)
+Native Celo x402 Facilitator Settlement: 0xa9466002443009c80534a9d34be8a9571e9e6042a72056bedfd8c346886f536f (Block 84662962, settled via api.x402.celo.org)
 
 ### Built During the Hackathon (November 20 to December 6, 2026)
 
@@ -57,7 +59,7 @@ Sivan started with core NGN/multi-chain payment rails, and during the Celo "Agen
 
 2. Track 3 . Self Agent ID: Verified Agent Payments (Self)
 • Brief: Build a service that checks an agent's Self Agent ID proof before it serves, pays, or limits that agent.
-• Sivan Implementation: Self Agent ID verification gate powered by `@selfxyz/agent-sdk`. Sivan requires external autonomous agents to prove human backing before initiating high-value Service Agreements or fiat off-ramp disbursements, blocking sybil attacks and bot liquidity drain. Sivan Ai itself holds verified Celo Mainnet Self Agent ID #271 (`0x015aa4D20356F57917727A5caf9B10274b0ec9A0`, valid until Dec 6, 2027), linked on-chain to ERC-8004 Agent #10089.
+• Sivan Implementation: Self Agent ID verification gate powered by `@selfxyz/agent-sdk`. Sivan requires external autonomous agents to prove human backing before initiating high-value Service Agreements or fiat off-ramp disbursements, blocking sybil attacks and bot liquidity drain. Sivan Ai itself holds verified Celo Mainnet Self Agent ID #271 (`0x015aa4D20356F57917727A5caf9B10274b0ec9A0`, valid until Dec 6, 2027), linked on-chain to ERC-8004 Agent #10089, and settles live HTTP 402 payments via Celo's native facilitator (`0xa9466002443009c80534a9d34be8a9571e9e6042a72056bedfd8c346886f536f`, `0.01 USDT` EIP-3009 settled through `api.x402.celo.org` at Block `84662962`).
 • Key Code Files and Line Links:
   - `src/security/self-agent-verifier.service.ts`: Core verifier integrating `@selfxyz/agent-sdk` with Celo Registry `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`.
   - `src/developer-gateway/developer-gateway.routes.ts` (Lines 171-186): Agent invocation tier gate enforcing $50 limit for unverified bots.
@@ -207,6 +209,7 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 
 | Purpose / Rail | Transaction Hash | Block | Target Contract / Address | ERC-8021 Tag in Calldata |
 | :--- | :--- | :--- | :--- | :--- |
+| Native Celo x402 Settlement (0.01 USDT via api.x402.celo.org) | [0xa94660...536f](https://celoscan.io/tx/0xa9466002443009c80534a9d34be8a9571e9e6042a72056bedfd8c346886f536f) | 84662962 | `0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e` (USDT) | `api.x402.celo.org` EIP-3009 -> `payTo` |
 | Jonathan 7,268 cNGN Withdrawal -> OPay (₦7,118) | [0x9bec40...20f0](https://celoscan.io/tx/0x9bec40e5ab675b913779675b82ea723af65ed3a1ac1534231eb96c65d73720f0) | 84586976 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |
 | Zero-Gas Relayer CELO Sponsorship -> Jonathan | [0x9b4d61...f596](https://celoscan.io/tx/0x9b4d61325de928396347ea9f632018083a2a95064befc4b40cd3256780b1f596) | 84586973 | `0xB23F84e666F999722e3444A7A71d6b783D428Ee7` (Contractor) | `celo_bdb587d550be` (Verified) |
 | Agreement `SIV-051643-B3AA` Payout (7,168.05 cNGN) | [0xf70d43...6ee9](https://celoscan.io/tx/0xf70d43057ad88fc9c52dacf560d8cd120713e42393b3bfbf32b800b339686ee9) | 84568622 | `0xF6829D7393dAe24509eb1E52eE8e572e2E271a4f` (cNGN) | `celo_bdb587d550be` (Verified) |

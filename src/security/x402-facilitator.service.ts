@@ -48,7 +48,7 @@ export function getActiveFacilitatorUrl(): string {
 export const CELO_ASSETS = {
   USDC: {
     address: '0xcebA9300f2b948710d2653dD7B07f33A8B32118C',
-    name: 'USD Coin',
+    name: 'USDC',
     symbol: 'USDC',
     decimals: 6,
     version: '2',
@@ -76,6 +76,7 @@ export interface X402PaymentRequirements {
   payTo: string;
   asset: string;
   amount: string;
+  maxTimeoutSeconds?: number;
   extra?: {
     name?: string;
     version?: string;
@@ -125,6 +126,7 @@ export function generateX402Challenge(opts?: {
       payTo: SIVAN_CELO_AGENT_ADDRESS,
       asset: assetAddress,
       amount,
+      maxTimeoutSeconds: 300,
       extra: {
         name: assetConfig.name,
         version: assetConfig.version,
@@ -206,9 +208,16 @@ export async function settleX402Payment(
 ): Promise<X402SettlementResult> {
   const apiKey = apiKeyOverride || process.env.X402_API_KEY;
   const facilitatorUrl = getActiveFacilitatorUrl();
+  const isProd = process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production';
 
-  // In local test environments without API key or when mocked, gracefully simulate successful settlement
+  // In local dev/CI test environments without API key or when mocked, simulate local settlement
   if (!apiKey || apiKey === 'mock' || apiKey.startsWith('test_')) {
+    if (isProd) {
+      return {
+        success: false,
+        error: 'X402_API_KEY must be configured in production to settle via api.x402.celo.org.',
+      };
+    }
     const mockTxHash = `0x9c1f${Date.now().toString(16)}bdb587d550be`;
     return {
       success: true,
@@ -244,10 +253,20 @@ export async function settleX402Payment(
     }
 
     const data = (await response.json()) as any;
+    const txHash = data.transaction || data.txHash;
+    if (data.success === false || !txHash) {
+      return {
+        success: false,
+        error: data.errorReason || data.error || 'Facilitator returned settlement failure without txHash',
+      };
+    }
     return {
       success: true,
-      transaction: data.transaction || data.txHash,
-      txHash: data.transaction || data.txHash,
+      transaction: txHash,
+      txHash,
+      payer: data.payer,
+      amount: paymentRequirements?.amount,
+      asset: paymentRequirements?.asset,
       settledVia: 'api.x402.celo.org',
     };
   } catch (err: any) {
