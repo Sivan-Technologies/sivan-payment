@@ -25,6 +25,7 @@ This repository contains the core financial settlement engine, Textile FX liquid
 Loops House Project ID: 3e1548bb-e287-5b4a-b139-225d900bc8a0
 Project Slug: sivan-ai-55419
 Celo Mainnet Agent ID: #10089 (ERC-8004)
+Self Agent ID (Proof of Human): #271 (Agent Key 0x015aa4D20356F57917727A5caf9B10274b0ec9A0, Verified on Celo Mainnet until Dec 6, 2027)
 Attribution Tag: celo_bdb587d550be
 Agent Payout Wallet: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 First Tagged Mainnet Transaction: 0xc339a4514e6b1e8949579e8d6f44ceea6ccc8450a79373d42fc2f331c734357d (Block 83391488)
@@ -35,7 +36,7 @@ Sivan started with core NGN/multi-chain payment rails, and during the Celo "Agen
 • Celo Mainnet Agent Registration & Attribution: Registered ERC-8004 Agent #10089 and wired `celo_bdb587d550be` (`@celo/attribution-tags`) into all Celo transactions (`src/wallets/celo/celo-tx-builder.ts`).
 • Textile FX USDT <-> cNGN Corridor & Off-Ramp: Live Celo RFQ quotes, on-chain swap execution against Reactor `0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3`, and cNGN Treasury NIBSS bank settlement (`src/offramp/api/celo-cashout.routes.ts`, `src/offramp/service/cngn-treasury-bridge.service.ts`).
 • Zero-Gas Celo Relayer & Fee Abstraction: CIP-64 / gasless Relayer sponsoring CELO gas for end users (`src/wallets/celo/celo-gas-sponsor.service.ts`).
-• Self Agent ID Proof-of-Human Gating & x402 V2 Checkouts: `@selfxyz/agent-sdk` sybil tiering ($50 unverified cap vs $5,000 verified) and HTTP 402 settlement (`src/security/self-agent-verifier.service.ts`, `src/security/x402-facilitator.service.ts`).
+• Self Agent ID Proof-of-Human Gating & x402 V2 Checkouts: `@selfxyz/agent-sdk` sybil tiering ($50 unverified cap vs $5,000 verified), live Celo Mainnet Self Agent ID #271 (`0x015aa4D20356F57917727A5caf9B10274b0ec9A0`) linked to ERC-8004 #10089, and HTTP 402 settlement (`src/security/self-agent-verifier.service.ts`, `src/security/x402-facilitator.service.ts`).
 • Agent MCP Tools, WhatsApp Meta Flows & Partner Portal: JSON-RPC 2.0 MCP tools, encrypted PIN WhatsApp Service Agreements, `partners.sivantech.online` self-serve `sk_live_...` API workspace with automatic `FAILED_REFUNDED_ON_CHAIN` refunds, and Jonathan Hart's live 5.00 USDT -> ₦7,118.00 OPay proof (`8.3s`).
 
 ---
@@ -56,7 +57,7 @@ Sivan started with core NGN/multi-chain payment rails, and during the Celo "Agen
 
 2. Track 3 . Self Agent ID: Verified Agent Payments (Self)
 • Brief: Build a service that checks an agent's Self Agent ID proof before it serves, pays, or limits that agent.
-• Sivan Implementation: Self Agent ID verification gate powered by `@selfxyz/agent-sdk`. Sivan requires external autonomous agents to prove human backing before initiating high-value Service Agreements or fiat off-ramp disbursements, blocking sybil attacks and bot liquidity drain.
+• Sivan Implementation: Self Agent ID verification gate powered by `@selfxyz/agent-sdk`. Sivan requires external autonomous agents to prove human backing before initiating high-value Service Agreements or fiat off-ramp disbursements, blocking sybil attacks and bot liquidity drain. Sivan Ai itself holds verified Celo Mainnet Self Agent ID #271 (`0x015aa4D20356F57917727A5caf9B10274b0ec9A0`, valid until Dec 6, 2027), linked on-chain to ERC-8004 Agent #10089.
 • Key Code Files and Line Links:
   - `src/security/self-agent-verifier.service.ts`: Core verifier integrating `@selfxyz/agent-sdk` with Celo Registry `0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`.
   - `src/developer-gateway/developer-gateway.routes.ts` (Lines 171-186): Agent invocation tier gate enforcing $50 limit for unverified bots.
@@ -221,7 +222,7 @@ External autonomous agents can discover Sivan capabilities via `/api/v1/develope
 • Developer API & MCP Docs: https://docs.sivantech.online
 • Sivan Celo Treasury Vault: 0x46eFfe0409BFE99b0435e7bb7219DC6586612345
 • Official Attribution Tag: celo_bdb587d550be
-• Self Protocol Celo Registry: 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944
+• Self Protocol Celo Registry: 0xaC3DF9ABf80d0F5c020C06B04Cced27763355944 (Live Sivan Agent: Self Agent ID #271 via 0x015aa4D20356F57917727A5caf9B10274b0ec9A0)
 • Nigerian Settlement Partners: Nomba and 9PSB (NIBSS / NIP)
 • Public GitHub Organization: https://github.com/Sivan-Technologies
 • Public Settlement Engine Repository: https://github.com/Sivan-Technologies/sivan-payment
