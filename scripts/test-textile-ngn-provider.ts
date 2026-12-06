@@ -65,10 +65,37 @@ async function run() {
 
   check('cngn quote has rate of 1.00', Number(cngnQuote.rate) === 1.0);
   check('cngn quote gross destination amount is 5000 NGN', Number(cngnQuote.destinationAmount) === 5000.0);
-  // 5000 cNGN - 1% fee (50) = 4950 NGN
-  check('cngn sivan fee is exactly 1% from admin config (50.00 NGN)', Number((cngnQuote.metadata as any)?.sivanFeeNgn) === 50.0);
-  check('cngn net destination amount is exactly 4950.00 NGN', Number((cngnQuote.metadata as any)?.netNgn) === 4950.0);
-  check('cngn fee percent is 1.0', Number((cngnQuote.metadata as any)?.sivanFeePercent) === 1.0);
+  /**
+   * THE EXPECTED FEE IS COMPUTED, NOT HARDCODED.
+   *
+   * The old literals (fee 50 / net 4,950, i.e. a bare 1%%) predate 47906dc,
+   * which made cNGN pricing read the admin fee config and clamp to the bank
+   * dispersal floor/cap (defaults 0.1%% / floor 200 / cap 1,000). They also
+   * hid a real bug: the PROVIDER quoted a bare percent while SETTLEMENT
+   * clamped, so the card said one fee and the bank paid another. The
+   * expectation below is derived from getEffectiveOfframpFeeConfig - the
+   * same source both paths now read - so it moves with admin policy and
+   * still catches either path diverging from the other.
+   */
+  const { getEffectiveOfframpFeeConfig } = await import('../src/wallets/celo/textile-fx.service.js');
+  const cngnFeeConfig = await getEffectiveOfframpFeeConfig();
+  const cngnGross = 5000;
+  let expectedCngnFee = cngnGross * (cngnFeeConfig.percent / 100);
+  expectedCngnFee = Math.min(Math.max(expectedCngnFee, cngnFeeConfig.minFeeFloorNgn), cngnFeeConfig.maxFeeCapNgn);
+  if (expectedCngnFee >= cngnGross) expectedCngnFee = cngnGross * 0.05;
+  const expectedCngnNet = cngnGross - expectedCngnFee;
+
+  // NOTE the old check here SAID "from admin config" while hardcoding 1% -
+  // a percent the admin config has not held since 47906dc.
+  check('cngn sivan fee matches the clamped admin config',
+    Math.abs(Number((cngnQuote.metadata as any)?.sivanFeeNgn) - expectedCngnFee) < 0.01,
+    `got ${(cngnQuote.metadata as any)?.sivanFeeNgn}, expected ${expectedCngnFee}`);
+  check('cngn net destination amount is gross minus that fee',
+    Math.abs(Number((cngnQuote.metadata as any)?.netNgn) - expectedCngnNet) < 0.01,
+    `got ${(cngnQuote.metadata as any)?.netNgn}, expected ${expectedCngnNet}`);
+  check('cngn fee percent matches the config percent',
+    Number((cngnQuote.metadata as any)?.sivanFeePercent) === cngnFeeConfig.percent,
+    `got ${(cngnQuote.metadata as any)?.sivanFeePercent}, expected ${cngnFeeConfig.percent}`);
 
   console.log('\nCELO OFF-RAMP TRANSFER EXECUTION');
   const offramp = await provider.createOfframpTransfer({

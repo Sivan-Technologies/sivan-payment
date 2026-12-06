@@ -121,7 +121,16 @@ check('and runs it on a timer',
   /DEPOSIT_CONFIRM_SECONDS[\s\S]{0,900}confirmDeposits\(\)/.test(serverSrc),
   'a confirmer that is never invoked leaves the badge exactly as stuck');
 check('with a boot run, so a deploy heals the backlog',
-  /confirmDeposits[\s\S]{0,1200}void tick\(\)/.test(serverSrc),
+  // The boot run did not go away - it moved. Worker registration was
+  // refactored into registerBackgroundWorker(), whose shared body fires
+  // `void tick()` once after bootDelay before starting the interval, for
+  // every worker including this one. The old regex looked for the boot
+  // call within 1,200 chars AFTER the confirmDeposits call site, i.e. for
+  // the pre-refactor inline shape, and went stale. Assert the mechanism
+  // that exists: the shared runner boots every registered worker, and the
+  // confirmer is registered through it.
+  /function registerBackgroundWorker[\s\S]{0,1500}void tick\(\);\s*setInterval\(tick/.test(serverSrc)
+  && /registerBackgroundWorker\(\{[\s\S]{0,400}confirmDeposits\(\)/.test(serverSrc),
   'without this, rows stuck before the deploy stay stuck until the first interval');
 
 const dbSrc = fs.readFileSync('src/database/postgres-database.ts', 'utf8');

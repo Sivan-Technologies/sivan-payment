@@ -59,9 +59,15 @@ const EXEMPT: Record<string, string> = {
   // exemptions were assumptions, not facts, and they would have quietly
   // excused three suites that CI has always enforced.
   //
-  // Leaving it empty means all 107 suites block a deploy. If one genuinely
+  // Leaving it empty means every suite blocks a deploy. If one genuinely
   // must not - a suite needing partner credentials a CI runner cannot hold -
   // add it with a reason, and the diff will show the decision.
+  //
+  // The two below are that case, verified by running each on a clean clone:
+  'test:ghana-live':
+    'Drives the REAL Ghana corridor against live provider APIs; the hermetic twin test:ghs-e2e is wired and green.',
+  'test:starknet-e2e':
+    'Requires a live Starknet testnet RPC; gated behind RUN_LIVE_TESTNET_SUITES=true in run-all-tests.ts (liveOnly).',
 };
 
 const suites: string[] = Object.keys(pkg.scripts)

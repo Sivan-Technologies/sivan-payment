@@ -70,13 +70,19 @@ async function main() {
       WALLET_MINIMUM_LEVEL === VerificationLevel.BANK, String(WALLET_MINIMUM_LEVEL));
   }
 
-  console.log('\nsignup alone is not enough');
+  console.log('\nsignup alone is enough, since de90d42');
   {
+    /**
+     * de90d42 ships wallets at SIGNUP (auto-provision): canProvisionWallet no
+longer gates on verification level, only on a high-risk flag or a payout
+account check that positively FAILED. A fresh account is therefore
+eligible by design now - these checks assert the new line, and the risk /
+failed-check refusals below stay as the controls that still exist.
+     */
     const fresh = state();
     const result = canProvisionWallet(fresh);
-    check('a brand new account cannot get a wallet', !result.eligible);
-    check('and is told exactly what to do',
-      /payout bank account/i.test(result.reason), result.reason);
+    check('a brand new account can get a wallet', result.eligible, result.reason);
+    check('and the reason says so plainly', /eligible/i.test(result.reason), result.reason);
   }
 
   console.log('\nwallet creation is DECOUPLED from KYC');

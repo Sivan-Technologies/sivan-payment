@@ -69,18 +69,20 @@ async function main() {
     check('and it reads the CHAIN through the wallet provider',
       /provider\.getBalances\(/.test(svc));
     /**
-     * The formula is the whole point. chain + credited - held, floored.
+     * The formula is the whole point - in its CURRENT form. a5377a4 split
+     * the old one-line `chain + credited - held`: a hold is absorbed by
+     * pooled ledger credits first, only the remainder clamps the chain
+     * figure, and chain funds already debited on-chain are never dragged
+     * negative by old ledger debits. Each piece is asserted where it lives.
      */
-    check('spendable = chain + credited - held',
-      /num\(row\.chain\) \+ num\(row\.credited\) - num\(row\.held\)/.test(svc));
-    /**
-     * Scoped to the spendable lines. My first regex was `Math.max([^)]*, 0)`,
-     * which cannot match `Math.max(num(row.chain) + ... , 0)` because the
-     * argument contains its own parentheses - it failed against correct code.
-     */
+    check('holds are absorbed by pooled credits before touching the chain figure',
+      /Math\.max\(0, activeHold - pooledCredits\)/.test(svc));
+    check('spendable = floored chain-minus-unabsorbed-hold, plus credited',
+      /Math\.max\(0, num\(row\.chain\) - unabsorbed\)/.test(svc)
+      && /chainSpendable \+ num\(row\.credited\)/.test(svc));
     check('and is floored at zero, because a hold can exceed a readable balance',
-      (svc.match(/money\(Math\.max\(/g) ?? []).length === 2,
-      `${(svc.match(/money\(Math\.max\(/g) ?? []).length} floored expressions`);
+      (svc.match(/Math\.max\(0,/g) ?? []).length >= 2,
+      `${(svc.match(/Math\.max\(0,/g) ?? []).length} floored expressions`);
     /**
      * "Could not read" must never render as "you have nothing". That is the
      * difference between a slow RPC and telling a user their funds vanished.
@@ -144,8 +146,11 @@ async function main() {
       !/alsoServes\s*\?\?\s*\[\]/.test(svc) && !/walletsToProvision/.test(svc));
     check('the balance is read on that chain, not on the wallet record chain',
       /chain as WalletChain/.test(svc) && !/wallet\.chain as WalletChain/.test(svc));
+    // 9664003 put the last-known-cache fallback between the catch and the
+    // flagged return, so the window is wider than the old 400 chars - but it
+    // must stay inside ONE wallet's mapper, hence still bounded.
     check('a provider throw is caught per wallet, not for the whole call',
-      /catch \(error\)[\s\S]{0,400}balancesUnavailable: true/.test(svc));
+      /catch \(error\)[\s\S]{0,1500}balancesUnavailable: true/.test(svc));
   }
 
   console.log('\n   …and it is actually exposed and consumed\n');

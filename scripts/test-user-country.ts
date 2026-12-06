@@ -190,9 +190,18 @@ async function main() {
       await call('PUT', `/api/users/${id}/name`, { fullName: 'Sharafa Ogunmepon' });
       await call('PUT', `/api/users/${id}/country`, { country: 'NG' });
 
-      // Mock resolutions are never trustworthy, so a perfect match queues.
+      /**
+       * b584896 auto-verifies every UNtrustworthy resolution outside
+       * production, so "a perfect match on a mock queues" stopped being
+       * reachable on a test rig. The rig now runs the same
+       * NGN_TRUST_SANDBOX_BANK_RESOLUTION=true switch as
+       * test:bank-autoapprove - the mock counts as evidence and the VERDICT
+       * decides - and the queue is entered the way a real one is: through a
+       * name the bank holds but the profile did not declare (2222222222 ->
+       * 'OGUNMEPON SHARAFA ADEBAYO', verdict 'review').
+       */
       const saved = await call('POST', '/api/ngn/payout-accounts', {
-        userId: id, bankId: '2', accountNumber: '1111111111'
+        userId: id, bankId: '2', accountNumber: '2222222222'
       });
       check('the account is queued for review', saved.body.status === 'pending_review', saved.body.status);
 

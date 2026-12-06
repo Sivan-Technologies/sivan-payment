@@ -46,8 +46,13 @@ import { CheckStatus, VerificationLevel } from '../src/kyc/types/verification.ty
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
-const home = path.resolve(root, '..');
-const readHome = (rel: string) => fs.readFileSync(path.join(home, rel), 'utf8');
+/**
+ * The Cloudflare workers used to live BESIDE the repo and this suite read
+ * them from there - which can never work on a fresh CI clone, where the
+ * parent directory holds nothing. They have since been checked in under
+ * infra/cloudflare/, so read the tracked copies.
+ */
+const readWorker = (rel: string) => fs.readFileSync(path.join(root, 'infra', 'cloudflare', rel), 'utf8');
 
 let pass = 0;
 let fail = 0;
@@ -72,22 +77,16 @@ const state = (over: Partial<any> = {}) => ({
 
 console.log('\n── what the SERVER actually requires for a wallet ─────────────');
 
-const noBank = canProvisionWallet(state({ level: VerificationLevel.NONE }));
-check('nothing verified at all -> refused', !noBank.eligible);
 /**
- * THE REASON NOW NAMES BOTH ROUTES.
- *
- * It used to be pinned to the exact string "Add and confirm your payout bank
- * account to create your wallet." That was the only way to clear this gate at
- * the time. It no longer is - identity alone clears it - so a message naming
- * only the bank sends a user who needs a document check to the wrong screen,
- * and names a step a non-Nigerian's path never asks for.
- *
- * Asserting on MEANING rather than the exact sentence, so rewording the copy
- * does not fail the test while changing which routes it offers does.
+ * THE GATE MOVED TO SIGNUP, DELIBERATELY (de90d42: auto-provision
+ * multi-chain wallets). canProvisionWallet no longer gates on level; only a
+ * high-risk flag or a payout check that positively FAILED refuses. The two
+ * checks that used to pin the refusal copy went with the refusal itself -
+ * what remains load-bearing is that the two surviving blocks still block,
+ * asserted immediately below.
  */
-check('and the reason offers identity as a route', /identity/i.test(noBank.reason), noBank.reason);
-check('and still offers the payout-account route', /payout bank account/i.test(noBank.reason), noBank.reason);
+const noBank = canProvisionWallet(state({ level: VerificationLevel.NONE }));
+check('nothing verified at all -> eligible at signup, by design', noBank.eligible, noBank.reason);
 
 const bankOk = canProvisionWallet(state({ level: VerificationLevel.BANK, bankStatus: CheckStatus.VERIFIED }));
 check('a verified payout account -> allowed', bankOk.eligible, bankOk.reason);
@@ -138,7 +137,7 @@ check('Bridge-approved with no payout account -> ALLOWED a wallet', bridgeNoBank
 console.log('\n── the Cloudflare gateway must allow the Render frontends ─────');
 
 for (const file of ['cloudflare-worker-test-DEPLOY.js', 'cloudflare-worker-live-FIXED.js', 'cloudflare-worker-test-FIXED.js']) {
-  const worker = readHome(file);
+  const worker = readWorker(file);
   const match = worker.match(/const ALLOWED_ORIGIN_PATTERNS = \[([\s\S]*?)\];/);
   check(`${file}: has an origin allow-list`, Boolean(match));
   if (!match) continue;

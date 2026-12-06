@@ -21,6 +21,7 @@ import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 
 let pass = 0;
 let fail = 0;
@@ -82,12 +83,18 @@ async function main() {
     // Open the rails. They ship closed, which is correct.
     await call('PUT', '/api/admin/ngn/controls', {
       onrampEnabled: true, offrampEnabled: true, bankSettlementEnabled: true,
+      // activeProvider defaults to 'breet' - the LIVE API. This suite stands
+      // in for the whole pipeline with the mock provider and a webhook, and
+      // must never leave the process.
+      activeProvider: 'mock',
     }, adminHeaders);
 
     const user = await signup('Sharafa Ogunmepon');
     token = user.token;
     const userId = user.user.id;
     await call('PUT', `/api/users/${userId}/country`, { country: 'NG' });
+    // WITHDRAWAL_PIN_ENFORCED defaults true; every order below must present it.
+    await givenWithdrawalPin(userId);
 
     console.log('\n1. AN UNVERIFIED USER CANNOT QUOTE');
     {
@@ -142,7 +149,7 @@ async function main() {
     let providerRef = '';
     console.log('\n4. ACCEPT -> DEPOSIT ADDRESS + TRANSFER ROW');
     {
-      const res = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId });
+      const res = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId, pin: WITHDRAWAL_PIN });
       check('the quote is accepted', res.status === 200 || res.status === 201, JSON.stringify(res.body).slice(0, 200));
       transferId = res.body?.id;
       providerRef = res.body?.providerTransferId;
@@ -227,7 +234,7 @@ async function main() {
         `/api/ngn/quote?userId=${userId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=5&network=solana`);
       check('a small second quote fits under the remaining headroom',
         second.status === 200, `${second.status} ${JSON.stringify(second.body).slice(0, 160)}`);
-      const accepted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: second.body.id });
+      const accepted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: second.body.id, pin: WITHDRAWAL_PIN });
       check('the second quote is accepted', accepted.status === 200 || accepted.status === 201,
         `${accepted.status} ${JSON.stringify(accepted.body).slice(0, 200)}`);
       check('and produced a transfer row', Boolean(accepted.body?.id),
@@ -282,7 +289,7 @@ async function main() {
       // seen - and completed means "the user has their naira".
       const third = await call('GET',
         `/api/ngn/quote?userId=${userId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=2&network=solana`);
-      const third1 = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: third.body.id });
+      const third1 = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: third.body.id, pin: WITHDRAWAL_PIN });
       check('a third transfer exists to probe with', Boolean(third1.body?.id));
       await deliverWebhook({
         event: 'trade.updated', id: third1.body.providerTransferId, status: 'some_status_we_have_never_seen',

@@ -277,9 +277,27 @@ async function main() {
     {
       const res = await fetchHealth();
 
-      // The off-ramp ships disabled, which is correct - but an accidental
-      // pause in production looks exactly like a quiet day.
-      const rails = signal(res.body, 'ngn_offramp_enabled');
+      /**
+       * The off-ramp now ships ENABLED (cf3540f), and in development the
+       * controls service coerces a stored false back to true, so the warn
+       * branch cannot be reached by flipping the admin toggle here. The
+       * revenue-mode kill switch bypasses that coercion in every
+       * environment, so it is what an accidental production pause would
+       * use - pin it, observe, restore.
+       */
+      const railsDefault = signal(res.body, 'ngn_offramp_enabled');
+      check('the off-ramp ships enabled by default', railsDefault.severity === 'ok', railsDefault.severity);
+
+      // The kill switch is applied when merging a STORED row; with no row
+      // saved yet getNgnControls() returns bare defaults, so persist one
+      // (unchanged values) before pinning the env.
+      const { updateNgnControls } = await import('../src/ngn/service/ngn-controls.service.js');
+      await updateNgnControls({ offrampEnabled: true } as any);
+      const prevRevenueMode = (env as any).NGN_OFFRAMP_REVENUE_MODE;
+      (env as any).NGN_OFFRAMP_REVENUE_MODE = 'disabled';
+      const paused = await fetchHealth();
+      (env as any).NGN_OFFRAMP_REVENUE_MODE = prevRevenueMode;
+      const rails = signal(paused.body, 'ngn_offramp_enabled');
       check('a disabled off-ramp is surfaced', rails.severity === 'warn', rails.severity);
       check('and says what it means for users',
         /cannot withdraw/i.test(rails.detail), rails.detail);

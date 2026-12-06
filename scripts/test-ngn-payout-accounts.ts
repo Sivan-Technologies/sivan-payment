@@ -29,7 +29,7 @@ import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
 import { getVerificationState } from '../src/kyc/service/verification-state.js';
-import { VerificationLevel } from '../src/kyc/types/verification.types.js';
+import { VerificationLevel, FLOW_LIMITS} from '../src/kyc/types/verification.types.js';
 import { payoutAccountStatusFor } from '../src/ngn/service/ngn-payout-accounts.service.js';
 import { updateNgnControls } from '../src/ngn/service/ngn-controls.service.js';
 import { levelIsIntact } from '../src/kyc/service/verification-policy.js';
@@ -180,8 +180,10 @@ async function main() {
 
       // The ceilings are the thing a user actually feels, so assert those too -
       // a level number that maps to the wrong limit is still a breach.
+      // Derived from the policy table, not copied: 100,000 predates 3b91eea.
       check('the NGN off-ramp ceiling is the Level 1 one',
-        defaultLimitFor('offramp', 'ngn', state.level) === 100_000,
+        defaultLimitFor('offramp', 'ngn', state.level) === Number(FLOW_LIMITS.find(
+          (l: any) => l.flow === 'offramp' && l.rail === 'ngn' && l.level === VerificationLevel.BANK)!.cumulativeNgn),
         String(defaultLimitFor('offramp', 'ngn', state.level)));
       check('FOREIGN rails stay closed on a Nigerian bank match',
         defaultLimitFor('offramp', 'foreign', state.level) === 0,

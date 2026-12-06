@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
+import { DEFAULT_NETWORK_CONTROLS } from '../src/controls/payment-controls.service.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 
 type Method = 'GET' | 'POST' | 'PUT';
 type Currency = 'usd' | 'gbp' | 'eur';
@@ -67,7 +69,9 @@ async function main() {
       sourceCurrency,
       sourceChain,
       destinationCurrency,
-      returnAddress: '0x0000000000000000000000000000000000000000'
+      returnAddress: '0x0000000000000000000000000000000000000000',
+      // WITHDRAWAL_PIN_ENFORCED defaults true; money-out must present a PIN.
+      pin: WITHDRAWAL_PIN
     }, { expect });
   }
 
@@ -79,6 +83,7 @@ async function main() {
     const verified = await request('POST', '/api/auth/email/verify', { email, code: authStart.json.data.devCode }, { noAuth: true });
     token = verified.json.data.token;
     const user = verified.json.data.user;
+    await givenWithdrawalPin(user.id);
     assert(token && user.id, 'user JWT acquired');
 
     await request('POST', '/api/customers/kyc-link', { userId: user.id, type: 'individual' });
@@ -121,7 +126,19 @@ async function main() {
     );
     assert(initial.sourceAssets.some((x: any) => x.asset === 'usdc'), 'asset controls include USDC');
     assert(initial.sourceAssets.some((x: any) => x.asset === 'usdt'), 'asset controls include USDT');
-    assert(initial.sourceNetworks.length === 6, 'network controls include all six supported networks');
+    /**
+     * Derived, not counted. "Six" was true before bsc/arc/stellar/celo/
+     * starknet landed (ca4cf4d, 61ba0ee, ...); a literal count makes this
+     * suite fail every time a chain legitimately ships. The control surface
+     * must mirror DEFAULT_NETWORK_CONTROLS exactly - no network missing,
+     * none invented.
+     */
+    const expectedNetworks = DEFAULT_NETWORK_CONTROLS.map((c) => c.network).sort();
+    const actualNetworks = initial.sourceNetworks.map((x: any) => x.network).sort();
+    assert(
+      JSON.stringify(actualNetworks) === JSON.stringify(expectedNetworks),
+      `network controls mirror DEFAULT_NETWORK_CONTROLS (${actualNetworks.join(',')} vs ${expectedNetworks.join(',')})`,
+    );
 
     const accounts: Record<Currency, any> = {} as Record<Currency, any>;
     for (const currency of ['usd', 'gbp', 'eur'] as Currency[]) {
@@ -196,7 +213,13 @@ async function main() {
     await updateControls({ payoutCurrencies: [{ currency: 'usd', enabled: true }, { currency: 'gbp', enabled: true }, { currency: 'eur', enabled: true }] });
     await updateControls({ sourceAssets: [{ asset: 'usdc', enabled: false }, { asset: 'usdt', enabled: false }] }, 400);
     assert(true, 'cannot disable all deposit assets');
-    await updateControls({ sourceNetworks: ['base', 'polygon', 'ethereum', 'solana', 'arbitrum', 'avalanche_c_chain'].map((network) => ({ network, enabled: false })) }, 400);
+    /**
+     * "All" must mean all. Disabling only the original six left the five
+     * newer networks open, the guard correctly allowed it, and this suite
+     * failed while the system was right - the exact failure direction the
+     * payout-currency comment above describes.
+     */
+    await updateControls({ sourceNetworks: DEFAULT_NETWORK_CONTROLS.map((c) => ({ network: c.network, enabled: false })) }, 400);
     assert(true, 'cannot disable all deposit networks');
 
     console.log('\n✅ Control system full test passed');

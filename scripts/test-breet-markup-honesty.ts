@@ -125,9 +125,19 @@ check('the 1% you set in the Breet dashboard reaches the quote',
 check('and the same margin is reported in the source asset',
   Math.abs(Number(fees.sivanMarginAsset) - 0.2) < 0.01,
   `sivanMarginAsset=${fees.sivanMarginAsset}, expected ~0.2 USDT`);
-check('the user receives the gross minus that margin',
-  Math.abs(Number(q.destinationAmount) - (30000 - Number(fees.sivanMarginNgn))) < 1,
-  `${q.destinationAmount}`);
+/**
+ * Was gross minus the MARGIN ONLY, which contradicted the all-inclusive
+ * contract the rest of the platform asserts (test:ngn-offramp-margin pins
+ * netPayout + providerFee + sivanMargin = gross to zero drift). Breet's own
+ * 0.5% platform fee is real money that does not reach the user; a payout
+ * figure that pretends otherwise overstates what lands in the bank. The
+ * provider fee is also asserted non-zero so this cannot silently revert to
+ * the old shape by the fee going missing.
+ */
+check('the user receives the gross minus margin and provider fee',
+  Number(fees.providerFeeNgn) > 0 &&
+  Math.abs(Number(q.destinationAmount) - (30000 - Number(fees.sivanMarginNgn) - Number(fees.providerFeeNgn))) < 1,
+  `${q.destinationAmount} (margin ${fees.sivanMarginNgn}, provider ${fees.providerFeeNgn})`);
 check('the quote records that the figure came from the provider',
   fees.markupKnown === true && fees.markupSource === 'provider',
   JSON.stringify({ known: fees.markupKnown, source: fees.markupSource }));
@@ -165,6 +175,21 @@ console.log('\n── with no cache at all, it refuses rather than earn nothing 
  */
 (BreetNgnProvider as any).lastKnownMarkupPercent = undefined;
 await seed();
+/**
+ * "Completely unknown" grew a third leg. f80fa15 made the admin fee tab
+ * mirror the Breet markup (changing the tab in breet_markup mode syncs to
+ * Breet), so a failed read with a cold cache now prices from the tab -
+ * Sivan's own declared rate, flagged and audit-logged, not working for
+ * free. The refusal this scenario proves therefore fires when there is
+ * truly nothing: no live read, no cache, AND no rate in the tab. The tab
+ * is zeroed here to put the system in exactly that state.
+ */
+const feesvc = await import('../src/admin/admin-fees.service.js');
+const tabBefore: any = await feesvc.getAdminFeeSettings();
+await feesvc.updateAdminFeeSettings({
+  ...tabBefore, ngnOfframpFeePercent: 0,
+  updatedBy: 'ops@test', reason: 'empty the fee tab so no fallback remains',
+} as any, { skipBreetSync: true } as any);
 integrationMode = 'throws';
 
 let refusal = '';
@@ -202,15 +227,30 @@ await seed('sivan_fee_wallet');
 integrationMode = 'ok';
 markupValue = 1;
 
-let doubleCharge = '';
-try {
-  await quote();
-} catch (error) {
-  doubleCharge = error instanceof Error ? error.message : String(error);
-}
-check('a Breet markup while in wallet-fee mode is still refused',
-  /markup/i.test(doubleCharge),
-  doubleCharge || 'the user would be charged by Breet AND by the Sivan fee wallet');
+/**
+ * THE GUARD CHANGED SHAPE, THE INVARIANT DID NOT.
+ *
+ * 5c68dca made this configuration refuse outright. eef7a83 deliberately
+ * replaced the refusal with adaptation ("adapt revenue mode seamlessly
+ * without blocking offramp quotes"): when Breet carries a markup while the
+ * platform is in wallet-fee mode, the quote switches itself to markup mode
+ * and prices from the markup alone. What must never happen - and what is
+ * asserted here - is the double charge: Breet deducting its markup AND the
+ * Sivan fee wallet collecting on top. So the quote must succeed, report
+ * breet_markup, carry exactly the markup as margin, and show no separate
+ * user fee.
+ */
+q = await quote();
+fees = (q.metadata as any)?.fees ?? {};
+check('a Breet markup while in wallet-fee mode adapts to markup mode instead of double-charging',
+  fees.revenueMode === 'breet_markup',
+  `revenueMode=${fees.revenueMode}`);
+check('and the margin is exactly the markup, charged once',
+  Math.abs(Number(fees.sivanMarginNgn) - 300) < 1,
+  `sivanMarginNgn=${fees.sivanMarginNgn}, expected ~300 (1% of 30000)`);
+check('with no second fee collected from the user',
+  fees.userFee === '0.00' && fees.userFeeNgn === '0.00',
+  JSON.stringify({ userFee: fees.userFee, userFeeNgn: fees.userFeeNgn }));
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed\n`);
 process.exit(fail === 0 ? 0 : 1);

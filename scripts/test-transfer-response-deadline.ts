@@ -52,7 +52,11 @@ test('a fast pre-flight leaves almost the whole budget', () => {
 
 test('the total stays under the gateway ceiling', () => {
   const ceiling = Number(worker.match(/UPSTREAM_TIMEOUT_MS\s*=\s*(\d+)/)?.[1]);
-  assert.equal(ceiling, 12000, 'the worker ceiling moved - re-check the budget');
+  // The ceiling has been raised since (12s -> 25s); what must hold is the
+  // RELATION, not the number: the API budget fits under whatever the worker
+  // allows, with margin. A ceiling at or below the budget is the regression.
+  assert.ok(Number.isFinite(ceiling) && ceiling > 0, 'UPSTREAM_TIMEOUT_MS not found in the worker');
+  assert.ok(ceiling > BUDGET + 2000, `ceiling ${ceiling}ms leaves no margin over the ${BUDGET}ms budget`);
   // The worst case: pre-flight burns everything, broadcast still gets the
   // floor. Must remain under the ceiling with room for two TLS hops.
   for (const spent of [0, 3000, 8999, 9000, 20000]) {

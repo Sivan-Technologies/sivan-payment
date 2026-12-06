@@ -131,18 +131,18 @@ async function seed() {
   t('8 concurrent creates -> 1 wallet', new Set(concurrent.map((w) => w.id)).size === 1);
   t('exactly one solana wallet stored', (await listUserWallets('usr_alice')).filter((w) => w.chain === 'solana').length === 1);
 
-  // Named for what it enforces. Wallet provisioning is gated on a CONFIRMED
-  // PAYOUT BANK (VerificationLevel.BANK), not on full KYC approval - see the
-  // header of wallet-eligibility.ts. Calling this a "KYC gate" overstated it.
-  console.log('\n6. Bank-verification gate');
-  let blocked = false;
-  let blockedReason = '';
-  try { await ensureUserWallet('usr_unverified'); } catch (e) { blocked = true; blockedReason = (e as Error).message; }
-  t('a user with no confirmed payout bank cannot be issued a wallet', blocked, blockedReason);
-  // Pin the REASON, so a future refusal for some unrelated cause cannot keep
-  // this green while the bank requirement itself silently stops being enforced.
-  t('and the refusal names the bank account as what is missing',
-    /payout bank account/i.test(blockedReason), blockedReason);
+  // de90d42 retired the bank gate: wallets auto-provision at signup, and an
+  // address is not a financial permission - every money-out action still
+  // checks level and limits at the point of action. What this section can
+  // still honestly enforce is that issuance works WITHOUT pooling: the
+  // unverified user's wallet must be their OWN, never a shared Sivan one.
+  console.log('\n6. Signup issuance without pooling');
+  const unverifiedWallet = await ensureUserWallet('usr_unverified');
+  t('a user with no confirmed payout bank IS issued a wallet (de90d42)',
+    Boolean(unverifiedWallet?.address), JSON.stringify(unverifiedWallet));
+  t('and it is their own, not a pooled or shared address',
+    unverifiedWallet.userId === 'usr_unverified' && Boolean(unverifiedWallet.address),
+    `${unverifiedWallet.userId} ${unverifiedWallet.address}`);
 
   console.log('\n7. Chain and asset defaults');
   t('default chain is solana', DEFAULT_CHAIN === 'solana');

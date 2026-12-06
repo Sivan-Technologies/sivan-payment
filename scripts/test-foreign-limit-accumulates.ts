@@ -45,6 +45,21 @@ function check(name: string, ok: unknown, detail = '') {
 }
 
 const { db } = await import('../src/database/json-database.js');
+/**
+ * Dynamic ON PURPOSE. A static import of this fixture hoists above the
+ * process.env assignments at the top of this file, and the fixture's own
+ * import chain (withdrawal-pin.service -> env -> database) then captures
+ * DATABASE_FILE before this suite has set it. The symptom was quiet and
+ * nasty: the suite ran green while reading and WRITING the shared default
+ * .data/sivan-offramp.json, accumulating duplicate seed rows across runs
+ * until an unrelated control ("more than one payout account") tripped on
+ * the leftovers. Env first, then anything that reads env.
+ *
+ * WITHDRAWAL_PIN_ENFORCED defaults true and these are money-out calls, so
+ * every fixture user gets a real PIN through the real service and presents
+ * it - the gate stays exercised, not disabled.
+ */
+const { WITHDRAWAL_PIN, givenWithdrawalPin } = await import('./lib/withdrawal-pin-fixture.js');
 const now = () => new Date().toISOString();
 
 // ─────────────────────────────────────────────────────────────────────
@@ -101,9 +116,10 @@ check('the pinned ceiling is readable by the enforcement path',
 console.log('\n── 2. a withdrawal now REGISTERS as foreign volume ──────────');
 
 const { createWithdrawal } = await import('../src/offramp/service/withdrawals.service.js');
+await givenWithdrawalPin('usr_a');
 
 const first: any = await createWithdrawal({
-  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc',
+  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 400, fundingSource: 'external',
 } as any);
@@ -128,7 +144,7 @@ check('it does NOT leak into the naira rail',
 console.log('\n── 3. THE BUG: volume accumulates across withdrawals ────────');
 
 const second: any = await createWithdrawal({
-  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc',
+  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 400, fundingSource: 'external',
 } as any);
@@ -146,7 +162,7 @@ check('two USD 400 withdrawals sum to NGN 800,000', afterSecond === 800_000, Str
  * refused: 400 + 400 already consumes 800 of 1,000, leaving 200.
  */
 const third = await createWithdrawal({
-  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc',
+  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 400, fundingSource: 'external',
 } as any).then(() => null).catch((e: Error) => e.message);
@@ -164,7 +180,7 @@ check('the refused withdrawal consumed nothing', afterThird === 800_000, String(
 console.log('\n── 4. what still FITS is still allowed ─────────────────────');
 
 const fourth: any = await createWithdrawal({
-  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc',
+  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 150, fundingSource: 'external',
 } as any).catch((e: Error) => ({ refused: e.message }));
@@ -254,7 +270,7 @@ check('the reason is retained for audit', /merchant requested/i.test(String(rais
 
 // The point of raising it: a withdrawal that was refused now passes.
 const afterRaise: any = await createWithdrawal({
-  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc',
+  userId: 'usr_a', externalAccountId: 'ea_a', sourceCurrency: 'usdc', pin: WITHDRAWAL_PIN,
   sourceChain: 'solana', destinationCurrency: 'usd',
   sourceAmount: 400, fundingSource: 'external',
 } as any).catch((e: Error) => ({ refused: e.message }));

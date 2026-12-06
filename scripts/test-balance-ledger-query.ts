@@ -120,7 +120,12 @@ check('and it does NOT use the 200-capped helper',
   'that helper caps at 200 rows and would silently understate a long ledger');
 
 const pg = fs.readFileSync('src/database/postgres-database.ts', 'utf8');
-const pgLedger = pg.slice(pg.indexOf('async listBalanceLedgerLogs'), pg.indexOf('async latestAuditLogByAction'));
+// Scoped to THIS method only: slicing to latestAuditLogByAction broke when
+// the audit-archive methods (which legitimately use LIMIT) were inserted
+// between the two - their limits were being attributed to the ledger query.
+const pgLedgerStart = pg.indexOf('async listBalanceLedgerLogs');
+const pgLedgerEnd = pg.indexOf('\n  async ', pgLedgerStart + 1);
+const pgLedger = pg.slice(pgLedgerStart, pgLedgerEnd);
 check('the SQL filters on action in the database',
   /action = 'balance\.ledger_entry'/.test(pgLedger));
 check('the SQL filters on user in the database too',

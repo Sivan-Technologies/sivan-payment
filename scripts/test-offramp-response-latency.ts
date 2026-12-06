@@ -61,6 +61,7 @@ function check(name: string, ok: unknown, detail = '') {
 const { db } = await import('../src/database/json-database.js');
 const { updateNgnControls } = await import('../src/ngn/service/ngn-controls.service.js');
 const { signUserJwt } = await import('../src/auth/jwt.js');
+const { givenWithdrawalPin, WITHDRAWAL_PIN } = await import('./lib/withdrawal-pin-fixture.js');
 
 const now = new Date().toISOString();
 await db.insertUserRecord({ id: 'usr_lat', email: 'lat@sivan.test', fullName: 'Sharafa Ogunmepon', country: 'NG', createdAt: now } as any);
@@ -75,6 +76,8 @@ await db.insertUserWallet({
   custodial: false, delegatedSigningEnabled: true, createdAt: now, updatedAt: now,
 } as any);
 await updateNgnControls({ activeProvider: 'mock', offrampEnabled: true, onrampEnabled: true, mockProviderEnabled: true, updatedBy: 'test' } as any);
+
+await givenWithdrawalPin('usr_lat');
 
 const { buildApp } = await import('../src/app.js');
 const app = await buildApp();
@@ -96,7 +99,7 @@ const orderResponse = await app.inject({
   method: 'POST',
   url: '/api/ngn/offramp/orders',
   headers,
-  payload: { userId: 'usr_lat', quoteId, payoutAccountId: 'ngnpa_lat' },
+  payload: { userId: 'usr_lat', quoteId, payoutAccountId: 'ngnpa_lat', pin: WITHDRAWAL_PIN },
 });
 const elapsedMs = Date.now() - started;
 
@@ -164,8 +167,12 @@ console.log('\n── the sweep still actually happens ────────�
 // Give the scheduled task a moment to run.
 await new Promise((resolve) => setTimeout(resolve, 1500));
 
+// Every terminal the sweep can reach - two more exist now
+// (requires_user_signature for non-delegated wallets, blocked for gas) -
+// and any of them proves the scheduled task was not silently dropped.
 const auditLogs = await db.listAuditLogsByActions([
   'ngn.sweep_submitted', 'ngn.sweep_skipped', 'ngn.sweep_failed',
+  'ngn.sweep_requires_user_signature', 'ngn.sweep_blocked',
 ]);
 check('the sweep ran after the response was sent',
   auditLogs.length > 0,

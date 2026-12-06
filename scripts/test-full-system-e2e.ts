@@ -22,6 +22,7 @@ import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 
 let pass = 0;
 let fail = 0;
@@ -86,6 +87,14 @@ async function main() {
   try {
     await call('PUT', '/api/admin/ngn/controls', {
       onrampEnabled: true, offrampEnabled: true, bankSettlementEnabled: true,
+      /**
+       * Quotes and orders go through controls.activeProvider, whose default
+       * is 'breet' - the LIVE API. With test_app_id that was a real network
+       * call answered 403, and every PATH A check downstream failed on it.
+       * This suite must never leave the process; the mock provider is the
+       * only honest choice here.
+       */
+      activeProvider: 'mock',
     }, admin);
 
     // ================================================================
@@ -130,36 +139,86 @@ async function main() {
       const resolved = await call('GET',
         `/api/ngn/bank-account/resolve?userId=${ngId}&bankId=2&accountNumber=1111111111`);
       check('an account resolves to a holder name', Boolean(resolved.body?.accountName), JSON.stringify(resolved.body).slice(0, 120));
-      check('a sandbox resolution is flagged untrustworthy', resolved.body?.trustworthy === false);
+      /**
+       * b584896 made every untrustworthy resolution auto-verify OUTSIDE
+       * production, so the clean-match-from-a-sandbox-still-queues rule can
+       * no longer be reached over HTTP on a test rig. Two consequences here:
+       *
+       * 1. The rig runs NGN_TRUST_SANDBOX_BANK_RESOLUTION=true (the same
+       *    switch test:bank-autoapprove uses), making the mock directory
+       *    count as evidence so the VERDICT drives the outcome again.
+       * 2. The production rule is asserted below as a unit check with the
+       *    environment pinned, so the invariant stays tested without a
+       *    network.
+       */
+      check('the test-rig override marks the mock directory trustworthy', resolved.body?.trustworthy === true);
+      {
+        const { payoutAccountStatusFor } = await import('../src/ngn/service/ngn-payout-accounts.service.js');
+        const { env: liveEnv } = await import('../src/config/env.js');
+        const prevBreetEnv = liveEnv.BREET_ENV; const prevTrust = liveEnv.NGN_TRUST_SANDBOX_BANK_RESOLUTION;
+        (liveEnv as any).BREET_ENV = 'production'; (liveEnv as any).NGN_TRUST_SANDBOX_BANK_RESOLUTION = false;
+        const productionStatus = payoutAccountStatusFor('match', false);
+        (liveEnv as any).BREET_ENV = prevBreetEnv; (liveEnv as any).NGN_TRUST_SANDBOX_BANK_RESOLUTION = prevTrust;
+        check('in production an untrustworthy resolution only queues, even on a clean match',
+          productionStatus === 'pending_review', productionStatus);
+      }
 
+      /**
+       * The main user keeps ONE account, 1111111111, whose bank name matches
+       * the profile exactly: under the rig override that is the clean-match
+       * auto-approve rail, verified with no human in the loop - and the only
+       * kind of account the own-name quote guard accepts downstream (a
+       * review verdict never proves ownership, even after approval; see
+       * ngn-quotes.service.ts).
+       */
       const saved = await call('POST', '/api/ngn/payout-accounts', {
         userId: ngId, bankId: '2', accountNumber: '1111111111',
       });
       check('the payout account saves', saved.status === 201);
       check('the name matcher ran', saved.body.matchVerdict === 'match', saved.body.matchVerdict);
-      check('an untrustworthy resolution only queues it', saved.body.status === 'pending_review', saved.body.status);
+      check('a clean match on a trustworthy resolution verifies with no operator', saved.body.status === 'verified', saved.body.status);
+
+      /**
+       * The human pipeline is exercised with a SECOND user: 2222222222
+       * resolves to 'OGUNMEPON SHARAFA ADEBAYO', a name this profile did not
+       * declare, so the matcher answers 'review' and a person must decide.
+       */
+      const revUser = await signup('Sharafa Ogunmepon');
+      const revId = revUser.user.id;
+      token = revUser.token;
+      const savedReview = await call('POST', '/api/ngn/payout-accounts', {
+        userId: revId, bankId: '2', accountNumber: '2222222222',
+      });
+      check('a partial name match only queues it', savedReview.body.status === 'pending_review', savedReview.body.status);
 
       // Level 1 must NOT be granted by a queued account.
-      const mid = await call('GET', `/api/users/${ngId}/verification-summary`);
+      const mid = await call('GET', `/api/users/${revId}/verification-summary`);
       check('a queued account grants nothing', mid.body.level === 0, String(mid.body.level));
 
       // The name is frozen while a reviewer is mid-decision.
-      const frozen = await call('PUT', `/api/users/${ngId}/name`, { fullName: 'Someone Else' });
+      const frozen = await call('PUT', `/api/users/${revId}/name`, { fullName: 'Someone Else' });
       check('the name is locked during review', frozen.status === 400, String(frozen.status));
 
       token = '';
       const queue = await call('GET', '/api/admin/ngn/payout-accounts/reviews', undefined, admin);
-      check('the case is in the admin queue', (queue.body as any[]).some((i) => i.id === saved.body.id));
-      const approved = await call('PUT', `/api/admin/ngn/payout-accounts/${saved.body.id}/review`,
+      check('the case is in the admin queue', (queue.body as any[]).some((i) => i.id === savedReview.body.id));
+      const approved = await call('PUT', `/api/admin/ngn/payout-accounts/${savedReview.body.id}/review`,
         { decision: 'approve', note: 'full e2e' }, admin);
       check('a reviewer approves it', approved.body.status === 'verified', approved.body.status);
       token = ngUser.token;
 
       const summary = await call('GET', `/api/users/${ngId}/verification-summary`);
       check('the user reaches Level 1', summary.body.level === 1, String(summary.body.level));
-      check('the NGN ceiling is the raised 100,000',
-        allowanceOf(summary.body, 'offramp', 'ngn').limitNgn === 100_000,
-        String(allowanceOf(summary.body, 'offramp', 'ngn').limitNgn));
+      {
+        // Derived, not copied: 100,000 was true before 3b91eea raised the
+        // Level 1 BANK ceiling. The policy table is the source of truth.
+        const { FLOW_LIMITS, VerificationLevel } = await import('../src/kyc/types/verification.types.js');
+        const l1Ngn = Number(FLOW_LIMITS.find((l: any) =>
+          l.flow === 'offramp' && l.rail === 'ngn' && l.level === VerificationLevel.BANK)!.cumulativeNgn);
+        check('the NGN ceiling matches the Level 1 policy table',
+          allowanceOf(summary.body, 'offramp', 'ngn').limitNgn === l1Ngn,
+          `${allowanceOf(summary.body, 'offramp', 'ngn').limitNgn} vs policy ${l1Ngn}`);
+      }
 
       // THE SEAM. Level 1 is a Nigerian bank check; it says nothing about
       // USD rails, and Bridge issues those.
@@ -180,7 +239,8 @@ async function main() {
       check('a quote is priced', quote.status === 200, JSON.stringify(quote.body).slice(0, 140));
       check('naira is quoted out', Number(quote.body?.destinationAmount) > 0);
 
-      const order = await call('POST', '/api/ngn/offramp/orders', { userId: ngId, quoteId: quote.body.id });
+      await givenWithdrawalPin(ngId);
+      const order = await call('POST', '/api/ngn/offramp/orders', { userId: ngId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
       ngTransferId = order.body?.id;
       ngProviderRef = order.body?.providerTransferId;
       check('the order is accepted', Boolean(ngTransferId), JSON.stringify(order.body).slice(0, 140));
@@ -236,7 +296,8 @@ async function main() {
       const after = await call('GET', `/api/users/${ngId}/verification-summary`);
       const a = allowanceOf(after.body, 'offramp', 'ngn');
       check('used volume is counted', a.usedNgn > 0, String(a.usedNgn));
-      check('and headroom has shrunk', a.remainingNgn < 100_000, String(a.remainingNgn));
+      // Against the CURRENT ceiling, not the 100,000 that predates 3b91eea.
+      check('and headroom has shrunk', a.remainingNgn < a.limitNgn, `${a.remainingNgn} of ${a.limitNgn}`);
     }
 
     // ================================================================
@@ -366,7 +427,7 @@ async function main() {
       // the call that must stop. Quoting stays available on purpose - seeing
       // a rate moves nothing, and erroring there just confuses.
       const pausedOrder = await call('POST', '/api/ngn/offramp/orders',
-        { userId: ngId, quoteId: liveQuote.body.id });
+        { userId: ngId, quoteId: liveQuote.body.id, pin: WITHDRAWAL_PIN });
       check('pausing the system blocks NGN off-ramp orders',
         pausedOrder.status >= 400, String(pausedOrder.status));
 
@@ -380,7 +441,7 @@ async function main() {
       const resumedQuote = await call('GET',
         `/api/ngn/quote?userId=${ngId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=5&network=solana`);
       const resumed = await call('POST', '/api/ngn/offramp/orders',
-        { userId: ngId, quoteId: resumedQuote.body.id });
+        { userId: ngId, quoteId: resumedQuote.body.id, pin: WITHDRAWAL_PIN });
       check('and resuming restores them', resumed.status === 200 || resumed.status === 201, String(resumed.status));
     }
 

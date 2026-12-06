@@ -24,7 +24,9 @@ let p = 0, f = 0;
 const ck = (n: string, ok: unknown, d = '') => { ok ? (p++, console.log('  ok   ' + n)) : (f++, console.log('  FAIL ' + n + (d ? ' -> ' + d : ''))); };
 
 const svc = read('src/balances/balance.service.ts');
-const worker = read('../cloudflare-worker-test-DEPLOY.js');
+// The worker now lives IN the repo (infra/cloudflare/), so a fresh clone
+// carries it; reading beside the repo broke on clean checkouts.
+const worker = read('infra/cloudflare/cloudflare-worker-test-DEPLOY.js');
 
 console.log('\n── the deadline is genuinely below the gateway timeout ────────');
 const gateway = Number(/UPSTREAM_TIMEOUT_MS = (\d+)/.exec(worker)?.[1]);

@@ -25,6 +25,7 @@ import path from 'node:path';
 import { buildApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { db } from '../src/database/json-database.js';
+import { givenWithdrawalPin, WITHDRAWAL_PIN } from './lib/withdrawal-pin-fixture.js';
 import { validateAddressForChain } from '../src/wallets/address-validation.js';
 
 let pass = 0;
@@ -91,12 +92,16 @@ async function main() {
 
   try {
     await call('PUT', '/api/admin/ngn/controls',
-      { onrampEnabled: true, offrampEnabled: true, bankSettlementEnabled: true }, admin);
+      // activeProvider pinned to the mock: the default is 'breet', the LIVE
+      // API, and a failure-path suite above all must never leave the process.
+      { onrampEnabled: true, offrampEnabled: true, bankSettlementEnabled: true, activeProvider: 'mock' }, admin);
 
     const user = await signup('Sharafa Ogunmepon');
     token = user.token;
     const userId = user.user.id;
     await call('PUT', `/api/users/${userId}/country`, { country: 'NG' });
+    // WITHDRAWAL_PIN_ENFORCED defaults true - money-out needs a PIN everywhere.
+    await givenWithdrawalPin(userId);
 
     // ============================================================
     console.log('\n1. INVALID WALLET ADDRESS');
@@ -162,6 +167,7 @@ async function main() {
       const res = await call('POST', `/api/users/${userId}/balance/transfers`, {
         asset: 'usdc', network: 'base', amount: 50,
         destinationAddress: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+        pin: WITHDRAWAL_PIN,
       });
       check('the API refuses a wrong-chain address', res.status >= 400, String(res.status));
       check('with an actionable message', isActionable(res.message), res.message);
@@ -178,6 +184,7 @@ async function main() {
       const res = await call('POST', `/api/users/${userId}/balance/transfers`, {
         asset: 'usdc', network: 'base', amount: 999999,
         destinationAddress: '0x6d7D2Eb4667395437739634D3382A90Fff238295',
+        pin: WITHDRAWAL_PIN,
       });
       check('an over-balance transfer is refused', res.status >= 400, String(res.status));
       check('and the reason is the balance, not something vague',
@@ -223,7 +230,7 @@ async function main() {
       const stored = quotes.find((q: any) => q.id === quote.body.id)!;
       await db.upsertNgnQuoteRecord({ ...stored, expiresAt: new Date(Date.now() - 60_000).toISOString() } as any);
 
-      const accepted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const accepted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
       check('an expired quote cannot be accepted', accepted.status >= 400, String(accepted.status));
       check('and the user is told to request a new one',
         /expired|new quote/i.test(accepted.message), accepted.message);
@@ -237,7 +244,7 @@ async function main() {
     {
       const quote = await call('GET',
         `/api/ngn/quote?userId=${userId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=20&network=solana`);
-      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
       transferId = order.body.id;
       providerRef = order.body.providerTransferId;
 
@@ -292,7 +299,7 @@ async function main() {
     {
       const quote = await call('GET',
         `/api/ngn/quote?userId=${userId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=10&network=solana`);
-      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
 
       await webhook({ event: 'trade.failed', id: order.body.providerTransferId, status: 'failed', reason: 'provider rejected' });
       const t = (await db.listNgnTransfers()).find((x: any) => x.id === order.body.id);
@@ -307,7 +314,7 @@ async function main() {
     {
       const quote = await call('GET',
         `/api/ngn/quote?userId=${userId}&direction=offramp&sourceCurrency=usdc&destinationCurrency=ngn&sourceAmount=8&network=solana`);
-      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const order = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
 
       // A deposit that confirms but does not settle. The user has sent funds
       // and is waiting - the state must SAY that, not sit blank.
@@ -367,8 +374,8 @@ async function main() {
       // Double-submit: the same quote accepted twice, as an impatient user
       // double-tapping produces. Two transfers from one quote would mean two
       // deposit addresses and a user who does not know which to fund.
-      const first = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
-      const second = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id });
+      const first = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
+      const second = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quote.body.id, pin: WITHDRAWAL_PIN });
 
       check('the first acceptance succeeds', first.status === 200 || first.status === 201);
       const duplicated = second.status < 400 && second.body?.id && second.body.id !== first.body.id;
@@ -445,7 +452,7 @@ async function main() {
       await call('PUT', '/api/admin/system/status', { mode: 'paused', message: 'incident' }, admin);
       token = user.token;
 
-      const blocked = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quoteBefore.body.id });
+      const blocked = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quoteBefore.body.id, pin: WITHDRAWAL_PIN });
       check('paused blocks new orders', blocked.status >= 400, String(blocked.status));
       // The operator's own pause message is echoed to the user verbatim, which
       // is right - "incident" is what THEY chose to say. My isActionable()
@@ -458,7 +465,7 @@ async function main() {
       token = '';
       await call('PUT', '/api/admin/system/status', { mode: 'paused', message: '' }, admin);
       token = user.token;
-      const defaulted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quoteBefore.body.id });
+      const defaulted = await call('POST', '/api/ngn/offramp/orders', { userId, quoteId: quoteBefore.body.id, pin: WITHDRAWAL_PIN });
       check('and the default pause message explains the situation',
         isActionable(defaulted.message) && /paused|unavailable/i.test(defaulted.message), defaulted.message);
 

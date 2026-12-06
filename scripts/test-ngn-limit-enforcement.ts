@@ -46,6 +46,30 @@ const { db } = await import('../src/database/json-database.js');
 const { nowIso, id } = await import('../src/shared/id.js');
 const { NGN_LIMIT_CONSUMING_STATUSES, NGN_LIMIT_RELEASING_STATUSES } = await import('../src/ngn/types/ngn.types.js');
 const { getCumulativeNgnVolume } = await import('../src/kyc/service/verification-state.js');
+/**
+ * CEILINGS ARE DERIVED FROM THE SHIPPED POLICY, NOT HARDCODED.
+ *
+ * This file was written against the NGN 100,000 Level 1 ceiling of commit
+ * 926ee68. Commit 3b91eea deliberately raised Level 1 (BANK) to NGN 500,000
+ * and Level 2 to 5,000,000, and every scenario here that said "over the
+ * ceiling" with a six-figure literal silently became an UNDER-ceiling
+ * scenario - eight enforcement assertions were failing against a correctly
+ * enforcing product. The scenarios now read the ceiling they are testing
+ * from FLOW_LIMITS, so the next founders' call on pricing does not turn
+ * this suite red, while an enforcement regression still does.
+ */
+const { FLOW_LIMITS, VerificationLevel } = await import('../src/kyc/types/verification.types.js');
+const L1_OFFRAMP = Number(FLOW_LIMITS.find(
+  (l: any) => l.flow === 'offramp' && l.rail === 'ngn' && l.level === VerificationLevel.BANK
+)!.cumulativeNgn);
+const L1_ONRAMP = Number(FLOW_LIMITS.find(
+  (l: any) => l.flow === 'onramp' && l.rail === 'ngn' && l.level === VerificationLevel.BANK
+)!.cumulativeNgn);
+// A null ceiling in FLOW_LIMITS means "no limit" for a tier; Level 1 having
+// one is the premise of this whole suite, so fail loudly if that changes.
+if (!Number.isFinite(L1_OFFRAMP) || !Number.isFinite(L1_ONRAMP)) {
+  throw new Error('Level 1 NGN ceilings are no longer finite numbers in FLOW_LIMITS - this suite needs rethinking, not patching.');
+}
 
 const app = await buildApp();
 const ADMIN = { 'x-admin-api-key': 'limits-admin-key' };
@@ -69,7 +93,11 @@ async function seedUser(userId: string) {
       bankSettlementEnabled: true, virtualAccountEnabled: false, activeProvider: 'mock',
       identityVerificationEnabled: false, externalFundingEnabled: false,
       limitEnforcementOfframp: true, limitEnforcementOnramp: true, limitEnforcementEscrow: true,
-      maxTransactionNgn: '500000', dailyLimitNgn: '2000000', highValueReviewThresholdNgn: '1000000',
+      // Far above every tier ceiling exercised here. The per-transaction cap
+      // is a different control; were it at its old 500,000 it would refuse
+      // the over-ceiling ONRAMP probe below first, and the tier-ceiling
+      // assertion would pass without the tier ceiling ever being tested.
+      maxTransactionNgn: '50000000', dailyLimitNgn: '200000000', highValueReviewThresholdNgn: '1000000',
       updatedBy: 'seed', updatedAt: at,
     }];
     return 1;
@@ -150,9 +178,12 @@ check('in-flight NGN 90,000 is counted, not ignored',
   `${counted} - was 15,000 before this fix, which let a second order through`);
 
 /**
- * THE ASSERTION THAT MATTERS: the real endpoint must now REFUSE. Level 1
- * ceiling is NGN 100,000 and 105,000 is already consumed.
+ * THE ASSERTION THAT MATTERS: the real endpoint must now REFUSE. The exact
+ * 105,000 figure above is a unit check on the accumulator and stays put; to
+ * make the next quote an over-ceiling one at ANY shipped ceiling, one more
+ * in-flight transfer the size of the ceiling itself is added on top.
  */
+await addTransfer('usr_inflight', 'settlement_processing', L1_OFFRAMP);
 const blocked = await quote('usr_inflight', 10);
 check('a second quote is REFUSED over the ceiling',
   blocked.statusCode === 403,
@@ -183,12 +214,14 @@ check('Level 0 (unverified) is refused at any amount',
   level0.statusCode === 403,
   `${level0.statusCode} - the NONE tier ceiling is 0`);
 
-/** Level 1 (BANK), ceiling 100,000: under passes, over fails. */
+/** Level 1 (BANK): under the shipped ceiling passes, over it fails. */
 await seedUser('usr_level1');
 const under = await quote('usr_level1', 10);   // ~15,000 NGN
 check('Level 1 under the ceiling is allowed', under.statusCode === 200, String(under.statusCode));
 
-const over = await quote('usr_level1', 200);   // ~300,000 NGN
+// Consume the whole ceiling in-flight, so the next quote of any size is over.
+await addTransfer('usr_level1', 'settlement_processing', L1_OFFRAMP);
+const over = await quote('usr_level1', 200);
 check('Level 1 over the ceiling is refused', over.statusCode === 403, String(over.statusCode));
 check('and the refusal explains itself',
   /limit|ceiling|verif/i.test(over.body),
@@ -197,12 +230,13 @@ check('and the refusal explains itself',
 console.log('\n── an admin tier override is honoured by ENFORCEMENT ──────────');
 
 await seedUser('usr_tier');
+await addTransfer('usr_tier', 'settlement_processing', L1_OFFRAMP);
 const rejectedBefore = await quote('usr_tier', 200);
-check('300,000 refused at the default 100,000 ceiling', rejectedBefore.statusCode === 403);
+check('a quote over the shipped ceiling is refused before any override', rejectedBefore.statusCode === 403);
 
 const raise = await app.inject({
   method: 'PUT', url: '/api/admin/verification-limits', headers: ADMIN,
-  payload: { flow: 'offramp', rail: 'ngn', level: 1, cumulativeNgn: 500_000, reason: 'test raise' },
+  payload: { flow: 'offramp', rail: 'ngn', level: 1, cumulativeNgn: L1_OFFRAMP + 400_000, reason: 'test raise' },
 });
 check('admin can raise the tier ceiling', raise.statusCode === 200, String(raise.statusCode));
 
@@ -225,7 +259,7 @@ const restore = await app.inject({
 });
 check('the raised ceiling can be cleared again',
   restore.statusCode === 200,
-  `${restore.statusCode} - later sections depend on the default 100,000`);
+  `${restore.statusCode} - later sections depend on the shipped default`);
 
 console.log('\n── PER-FLOW toggle, and no global off switch ─────────────────');
 
@@ -251,7 +285,7 @@ check('escrow enforcement is untouched', controlsNow.limitEnforcementEscrow === 
  */
 const onrampStillEnforced = await app.inject({
   method: 'GET',
-  url: `/api/ngn/quote?userId=usr_level1&direction=onramp&sourceCurrency=ngn&destinationCurrency=usdc&sourceAmount=300000&network=solana`,
+  url: `/api/ngn/quote?userId=usr_level1&direction=onramp&sourceCurrency=ngn&destinationCurrency=usdc&sourceAmount=${L1_ONRAMP + 100_000}&network=solana`,
 });
 check('on-ramp STILL REFUSES while off-ramp enforcement is off',
   onrampStillEnforced.statusCode === 403,
@@ -275,7 +309,7 @@ console.log('\n── GRANDFATHERING: in-flight is never blocked retroactively �
  * would strand crypto that has already left the user's wallet.
  */
 await seedUser('usr_grand');
-await addTransfer('usr_grand', 'settlement_processing', 200_000);
+await addTransfer('usr_grand', 'settlement_processing', L1_OFFRAMP + 100_000);
 
 // db.listNgnTransfers() takes NO filter - it returns everything. Passing one
 // was my error and the assertion failed against correct product code.
@@ -544,6 +578,13 @@ console.log('\n── the double-spend race, closed at ACCEPT ──────
 
   const raceUser = 'usr_race_limits';
   await seedUser(raceUser);
+  /**
+   * WITHDRAWAL_PIN_ENFORCED now defaults true, and accept is a money-out
+   * call. The fixture sets a real PIN through the real service - disabling
+   * the control instead would also disable what this scenario proves.
+   */
+  const { WITHDRAWAL_PIN, givenWithdrawalPin } = await import('./lib/withdrawal-pin-fixture.js');
+  await givenWithdrawalPin(raceUser);
 
   const mkQuote = (usdc: number) => createNgnQuote({
     userId: raceUser, direction: 'offramp', sourceCurrency: 'usdc',
@@ -554,16 +595,23 @@ console.log('\n── the double-spend race, closed at ACCEPT ──────
     try { await fn(); return null; } catch (e) { return (e as Error).message; }
   };
 
-  const qa: any = await mkQuote(40);
-  const qb: any = await mkQuote(40);
+  /**
+   * Sized from the ceiling: each quote is ~65% of it, so either alone is
+   * legitimately allowed and the second ACCEPT must push the total over.
+   * The old literal 40 USDC pair stopped racing anything when the ceiling
+   * moved from 100,000 to 500,000.
+   */
+  const raceUsdc = Math.ceil((L1_OFFRAMP * 0.65) / 1500);
+  const qa: any = await mkQuote(raceUsdc);
+  const qb: any = await mkQuote(raceUsdc);
   check('two quotes, each under the cap, are both issued',
     Boolean(qa?.id && qb?.id),
     'each is legitimately allowed at the moment it is created');
 
-  const a = await tryIt(() => acceptNgnQuote({ userId: raceUser, quoteId: qa.id }));
+  const a = await tryIt(() => acceptNgnQuote({ userId: raceUser, quoteId: qa.id, pin: WITHDRAWAL_PIN } as any));
   check('the first accept succeeds', a === null, String(a));
 
-  const b = await tryIt(() => acceptNgnQuote({ userId: raceUser, quoteId: qb.id }));
+  const b = await tryIt(() => acceptNgnQuote({ userId: raceUser, quoteId: qb.id, pin: WITHDRAWAL_PIN } as any));
   check('the SECOND accept is REFUSED - the race is closed',
     Boolean(b),
     'quote-time checks alone let both through; this is why accept re-checks');

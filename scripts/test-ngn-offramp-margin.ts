@@ -111,7 +111,17 @@ assert.equal(fees.reconciliationDrift, '0.00', 'internal reconciliation drift mu
  * fix the API had one opaque `totalFee` and the UI treated a mixed number as
  * USDC, multiplying a naira-scale figure by the rate and showing a giant fee.
  */
-const expectedMarginNgn = grossNgn * 0.01;
+/**
+ * The comment above was right and the line below it was not: it SAID
+ * "derived from the percentage" while hardcoding 1%. The admin default has
+ * been 0.10% since 47906dc (deliberate - margin on top of Breet's own
+ * fees), so the expectation is now actually derived from the settings the
+ * quote engine reads. An engine applying any OTHER percent than the
+ * configured one still fails here.
+ */
+const { getAdminFeeSettings } = await import('../src/admin/admin-fees.service.js');
+const configuredPercent = Number((await getAdminFeeSettings()).ngnOfframpFeePercent ?? 0) || 0.10;
+const expectedMarginNgn = grossNgn * (configuredPercent / 100);
 assert.ok(
   Math.abs(Number(fees.sivanMarginNgn) - expectedMarginNgn) < 1,
   `sivanMarginNgn should be naira (~${expectedMarginNgn.toFixed(2)}), got ${fees.sivanMarginNgn}.`

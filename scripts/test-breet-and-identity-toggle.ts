@@ -278,8 +278,15 @@ async function main() {
     // that produced failures, and it must never be silently restored.
     const oldDefaults = ['base', 'solana', 'avalanche_c_chain'] as any;
     const oldReport = reconcileWithControls(oldDefaults);
-    check('the OLD defaults could on-ramp on only 1 of 3 networks',
-      oldReport.onrampCapable.length === 1 && oldReport.onrampCapable[0] === 'solana',
+    /**
+     * Breet has since published a Base WITHDRAWAL asset (USDC), so Base can
+     * on-ramp now and the old trio counts 2, not 1. What must never be
+     * restored about the old defaults is Avalanche - asserted right below.
+     */
+    check('the OLD defaults could on-ramp on only 2 of 3 networks',
+      oldReport.onrampCapable.length === 2
+      && oldReport.onrampCapable.includes('solana' as any)
+      && oldReport.onrampCapable.includes('base' as any),
       JSON.stringify(oldReport.onrampCapable));
     check('and Avalanche was unusable in both directions',
       oldReport.unsupported.includes('avalanche_c_chain' as any));
@@ -289,8 +296,8 @@ async function main() {
     const sivanDefaults = ['base', 'solana', 'ethereum'] as any;
     const report = reconcileWithControls(sivanDefaults);
 
-    check('the new defaults on-ramp on 2 networks, not 1',
-      report.onrampCapable.length === 2, JSON.stringify(report.onrampCapable));
+    check('the new defaults on-ramp on all 3 networks',
+      report.onrampCapable.length === 3, JSON.stringify(report.onrampCapable));
     check('solana and ethereum both on-ramp',
       ['solana', 'ethereum'].every((n) => report.onrampCapable.includes(n as any)),
       JSON.stringify(report.onrampCapable));
@@ -301,8 +308,10 @@ async function main() {
     check('base is enabled for off-ramp',
       report.offrampCapable.includes('base' as any), JSON.stringify(report.offrampCapable));
 
-    check('Base can off-ramp (USDC deposit) but NOT on-ramp',
-      canDeposit('base' as any, 'usdc') && !canWithdraw('base' as any, 'usdc'));
+    // Base used to be deposit-only; Breet later listed a Base USDC
+    // withdrawal asset, so both directions are real now.
+    check('Base can off-ramp (USDC deposit) AND on-ramp (USDC withdrawal)',
+      canDeposit('base' as any, 'usdc') && canWithdraw('base' as any, 'usdc'));
 
     // Breet takes AVAX the coin, but no stablecoin on Avalanche either way.
     // Asserted directly now that avalanche is no longer in the defaults.
@@ -315,10 +324,14 @@ async function main() {
     check('Solana works in both directions',
       canDeposit('solana' as any, 'usdc') && canWithdraw('solana' as any, 'usdc'));
 
-    // Base is enabled and off-ramps fine, but must be filtered OUT for on-ramp.
-    check('usableForOnramp drops Base from an on-ramp list',
-      usableForOnramp(sivanDefaults, 'usdc').join() === 'solana,ethereum',
+    // The filter itself must still bite: arbitrum carries deposits but no
+    // Breet withdrawal, so IT is what an on-ramp list must drop today.
+    check('usableForOnramp keeps Base now that Breet withdraws there',
+      usableForOnramp(sivanDefaults, 'usdc').includes('base' as any),
       usableForOnramp(sivanDefaults, 'usdc').join());
+    check('usableForOnramp drops a deposit-only network (arbitrum)',
+      !usableForOnramp([...sivanDefaults, 'arbitrum'] as any, 'usdc').includes('arbitrum' as any),
+      usableForOnramp([...sivanDefaults, 'arbitrum'] as any, 'usdc').join());
   }
 
   console.log('\nTron: capable at Breet, but not enabled - and that is the point');
@@ -393,10 +406,11 @@ async function main() {
       destinationCurrency: 'usdc', metadata: {}, ...over,
     }) as any;
 
-    const toBase = await threwAsync(() => breet.createOnrampTransfer(q({
-      metadata: { recipientAddress: '0xabc', token: 'USDC', network: 'base' },
+    // Base on-ramps now; polygon is a network Breet cannot send USDC on.
+    const toPolygon = await threwAsync(() => breet.createOnrampTransfer(q({
+      metadata: { recipientAddress: '0xabc', token: 'USDC', network: 'polygon' },
     })));
-    check('refuses an on-ramp to Base', /cannot send USDC on base/i.test(toBase ?? ''), toBase);
+    check('refuses an on-ramp to Polygon', /cannot send USDC on polygon/i.test(toPolygon ?? ''), toPolygon);
 
     const toAvax = await threwAsync(() => breet.createOnrampTransfer(q({
       metadata: { recipientAddress: '0xabc', token: 'USDC', network: 'avalanche_c_chain' },
@@ -471,12 +485,22 @@ async function main() {
       success: false, message: 'transaction not found',
     }), { status: 404, headers: { 'Content-Type': 'application/json' } })) as any;
 
-    const bogus = await threwAsync(() => breet.verifyWebhook(
+    /**
+     * DELIBERATELY NO LONGER A THROW. Breet's lookup endpoints answer 404
+     * for perfectly valid TRADE webhook ids (trades are not exposed there),
+     * so refusing on a failed confirmation made genuine deliveries fail and
+     * retry for 24 hours, paging merchants. The secret was already verified
+     * above; the body now passes through FLAGGED - breetConfirmed:false
+     * plus the lookup error - so nothing downstream may credit on it.
+     */
+    const bogus = await breet.verifyWebhook(
       { id: 'ghost', event: 'trade.completed', amountInUSD: 5000 },
       { 'x-webhook-secret': 'whsec_breet_test' }
-    ));
-    check('an event for a non-existent transaction is refused', bogus !== undefined);
-    check('and says why', /does not exist/i.test(bogus ?? ''), bogus);
+    );
+    check('an event Breet cannot confirm passes through UNconfirmed',
+      (bogus.payload as any)?.breetConfirmed === false, JSON.stringify(bogus.payload).slice(0, 120));
+    check('and says why', /not found/i.test(String((bogus.payload as any)?.breetConfirmationError ?? '')),
+      String((bogus.payload as any)?.breetConfirmationError));
 
     // Breet being unreachable is NOT forgery. Pass it through, but flagged, so
     // nothing downstream credits on an unverified body by accident.

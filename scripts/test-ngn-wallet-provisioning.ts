@@ -139,8 +139,10 @@ check('a non-bridge provider reports ok',
 
 console.log('\n── the rest of the eligibility ladder still holds ─────────────');
 
-check('no bank account is still refused',
-  !canProvisionWallet(state({ level: VerificationLevel.NONE })).eligible);
+// de90d42 moved wallet issuance to signup; no-bank-yet is eligible now.
+// The controls that remain are the risk flag and a FAILED check, asserted below.
+check('no bank account is eligible at signup, by design (de90d42)',
+  canProvisionWallet(state({ level: VerificationLevel.NONE })).eligible);
 /**
  * STALE MEANS BROKEN, NOT ABSENT.
  *

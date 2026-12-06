@@ -103,7 +103,7 @@ export async function runMcpServerTest() {
   // ─── 3. MCP Tool Discovery ───────────────────────────────────────────────────
   console.log('\n══ 3. MCP Tool Discovery & Schema Validation ══');
 
-  await test('MCP tools/list returns all 6 standard payment tools', async () => {
+  await test('MCP tools/list exposes the 6 standard payment tools', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/mcp',
@@ -111,7 +111,11 @@ export async function runMcpServerTest() {
     });
     assert.equal(res.statusCode, 200);
     const tools = res.json().result.tools;
-    assert.equal(tools.length, 6);
+    // The server legitimately grew beyond the original six (the cNGN/Celo
+    // tool family landed later), so exact-count went stale. What this test
+    // protects is that none of the standard six disappears and every
+    // exposed tool carries a usable schema - both still asserted below.
+    assert.ok(tools.length >= 6, `expected at least the 6 standard tools, got ${tools.length}`);
 
     const toolNames = tools.map((t: any) => t.name);
     assert.ok(toolNames.includes('sivan_create_payment_link'));
@@ -204,7 +208,11 @@ export async function runMcpServerTest() {
         params: {
           name: 'sivan_resolve_bank_account',
           arguments: {
-            accountNumber: '0123456789',
+            // A NUBAN the deterministic mock directory actually knows.
+            // '0123456789' is unknown there, and unknown MUST fail - a mock
+            // that invents a name for any digits would make the dangerous
+            // path (paying a stranger) untestable.
+            accountNumber: '1111111111',
             bankCode: '044',
           },
         },
@@ -213,7 +221,8 @@ export async function runMcpServerTest() {
     assert.equal(res.statusCode, 200);
     const parsed = JSON.parse(res.json().result.content[0].text);
     assert.equal(parsed.verified, true);
-    assert.equal(parsed.accountNumber, '0123456789');
+    assert.equal(parsed.accountNumber, '1111111111');
+    assert.equal(parsed.accountName, 'OGUNMEPON SHARAFA');
     assert.equal(parsed.status, 'ACCOUNT_ACTIVE');
   });
 
@@ -231,18 +240,31 @@ export async function runMcpServerTest() {
             userId: 'usr_agent_buyer_01',
             amountUsd: 20,
             bankCode: '058',
-            accountNumber: '0123456789',
-            accountName: 'SIVAN AGENT CORP',
+            accountNumber: '1111111111',
+            accountName: 'OGUNMEPON SHARAFA',
           },
         },
       },
     });
     assert.equal(res.statusCode, 200);
     const parsed = JSON.parse(res.json().result.content[0].text);
-    assert.equal(parsed.status, 'SUCCESS');
+    /**
+     * The tool's contract changed ON PURPOSE: it no longer pretends to have
+     * dispatched a payout ('SUCCESS' + payoutReference + NIP channel). It
+     * returns a priced QUOTE and explicit next steps, and dispatch happens
+     * only after an on-chain settlement is proven to /cashout/execute. A
+     * test demanding 'SUCCESS' here was asserting the old, less honest
+     * behaviour. What matters now: the quote is real money math (net = 
+     * gross - fee), nothing claims to have been dispatched, and the
+     * destination is the RESOLVED account, not whatever name the caller
+     * typed.
+     */
+    assert.equal(parsed.status, 'QUOTE_READY');
+    assert.equal(parsed.payoutDispatched, false);
     assert.equal(parsed.amountUsd, 20);
-    assert.ok(parsed.payoutReference);
-    assert.equal(parsed.channel, 'NIP_INSTANT_DIRECT');
+    assert.ok(Number(parsed.grossNgn) > 0);
+    assert.ok(Math.abs(Number(parsed.grossNgn) - Number(parsed.sivanFeeNgn) - Number(parsed.netNgn)) < 0.01);
+    assert.equal(parsed.destinationAccountName, 'OGUNMEPON SHARAFA');
   });
 
   await test('MCP tools/call sivan_get_balance returns spendable balance across chains', async () => {
