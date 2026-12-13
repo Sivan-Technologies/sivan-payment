@@ -62,3 +62,13 @@ private.pem
 .dev.vars
 .dev.vars.*
 
+# Private publication material
+docs/Compliance/
+docs/Grants/NIYA_Upload_Files/
+docs/Grants/legacy_drafts/
+docs/Grants/Sivan-Agentic-Grant.zip
+docs/Grants/assets/
+docs/Grants/agentic_grant/assets/
+grant_assets/
+.local-security-review/
+
