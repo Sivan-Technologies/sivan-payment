@@ -15,6 +15,13 @@ private production infrastructure. Capabilities differ by ecosystem.
 | --- | --- | --- |
 | [Celo](docs/ecosystems/celo/README.md) | cNGN/local payment routing, Textile FX, agent verification and x402 | Public implementation and recorded mainnet references; not newly verified in this documentation review |
 | [Starknet](docs/ecosystems/starknet/README.md) | Human-authorized USDC workflows, cross-chain integration and submission safety | Selected safety example with passing isolated CI; complete production customer/ramp journey remains unproven |
+| [Solana](docs/ecosystems/solana/README.md) | Dedicated adapter, RPC access and SPL transfer construction. | Source implementation inspected; live route verification outstanding |
+| [Base](docs/ecosystems/base/README.md) | Shared EVM adapter with Base provider and RPC configuration. | Source implementation inspected; live route verification outstanding |
+| [Ethereum](docs/ecosystems/ethereum/README.md) | Shared EVM adapter with Ethereum provider and RPC configuration. | Source implementation inspected; live route verification outstanding |
+| [BNB Smart Chain](docs/ecosystems/bnb/README.md) | BNB Smart Chain registration through the shared EVM adapter. | Source implementation inspected; live route verification outstanding |
+| [Arbitrum](docs/ecosystems/arbitrum/README.md) | Arbitrum registration with shared EVM adapter, provider and RPC paths. | Source implementation inspected; live route verification outstanding |
+| [Arc](docs/ecosystems/arc/README.md) | Arc registration with shared EVM adapter, provider and RPC paths. | Source implementation inspected; live route verification outstanding |
+| [Stellar](docs/ecosystems/stellar/README.md) | Dedicated adapter, balance reads, account/trustline helpers and fee-bump implementation. | Source implementation inspected; live route verification outstanding |
 
 Celo evidence does not establish Starknet readiness. Testnet and simulated
 activity are not customer volume. Historical demonstrations are not uptime,
@@ -38,12 +45,15 @@ interface implements that same model.
 The public EC2 and Cloudflare deployment workflows were removed in `2e54fbc`.
 No production deployment is performed by the remaining showcase workflow.
 
-## Grant scope and attribution
+## Ecosystem development
 
-Sivan is one product with shared infrastructure. Ecosystem applications should
-identify their own implementation, evidence, milestones and allocated costs.
-Do not charge the same expense to two grants; disclose relevant other funding
-as required. No grant award or ecosystem endorsement is implied.
+Sivan is a multichain payment infrastructure project built on shared core services.
+Each ecosystem has dedicated documentation covering its integration,
+implementation status, supporting evidence and next verification milestones.
+
+Explore the [ecosystem directory](docs/ecosystems/README.md).
+Network registration does not mean every asset, ramp corridor or cross-chain
+route is available. BNB and BSC refer to the same registry integration.
 
 ## Historical Celo submission
 

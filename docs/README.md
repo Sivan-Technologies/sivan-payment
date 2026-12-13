@@ -5,6 +5,7 @@ historical implementation and selected examples, not a complete production mirro
 
 | Section | Contents |
 | --- | --- |
+| [All ecosystems](ecosystems/README.md) | Nine registered networks, implementation references and verification boundaries |
 | [Celo](ecosystems/celo/README.md) | Celo implementation pointers and dated evidence boundaries |
 | [Starknet](ecosystems/starknet/README.md) | Isolated safety example, evidence and proposed milestones |
 | [Architecture](architecture/README.md) | Relocated design and specification documents |
