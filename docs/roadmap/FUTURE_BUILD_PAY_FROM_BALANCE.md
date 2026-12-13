@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Specification: Instant Pay-from-Sivan-Balance Option
 
 Document ID: FUTURE_BUILD_PAY_FROM_BALANCE

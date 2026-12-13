@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Launch runbook
 
 Written 2026-08-02 for a launch the following night. Everything marked

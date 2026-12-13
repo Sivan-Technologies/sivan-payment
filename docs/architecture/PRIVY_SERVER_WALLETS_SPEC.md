@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Privy Server Wallets Direct Architecture Specification
 
 Author: Samson Micheal (Founder & CEO, Sivan AI)

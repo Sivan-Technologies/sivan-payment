@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Sivan Payments Deployment Pipeline
 
 This document is the deployment runbook for the `sivan-payment` repository.

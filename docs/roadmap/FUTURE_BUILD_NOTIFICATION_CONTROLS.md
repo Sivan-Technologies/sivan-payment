@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Plan - Per-Channel Notification Toggles and Default Policy
 
 Document Identifier: FUTURE_BUILD_NOTIFICATION_CONTROLS

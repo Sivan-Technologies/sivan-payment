@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Error messages — end-to-end audit
 
 Triggered by one screenshot. Fixed, tested, deployed, and re-verified live on

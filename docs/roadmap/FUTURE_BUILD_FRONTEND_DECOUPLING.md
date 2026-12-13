@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Specification: Frontend Decoupling and Standalone Repository
 
 Document ID: FUTURE_BUILD_FRONTEND_DECOUPLING

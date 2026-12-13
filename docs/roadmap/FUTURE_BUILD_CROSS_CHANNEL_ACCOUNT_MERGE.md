@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Sivan Ai - Cross-Channel Identity & Wallet Merge Protocol (Telegram & WhatsApp)
 
 ## Overview

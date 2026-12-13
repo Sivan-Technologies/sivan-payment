@@ -22,6 +22,9 @@ settlement-speed or current-availability guarantees.
 
 ## For developers and reviewers
 
+Browse the [documentation index](docs/README.md) for architecture, API references,
+historical operations, roadmap documents and ecosystem evidence.
+
 Start with the relevant ecosystem overview and evidence page.
 [Run the standalone safety example](examples/starknet-cctp-safety/README.md)
 without private backend access or production credentials.

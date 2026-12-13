@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Spec — sell from Sivan balance, and expire open off-ramp orders
 
 Two changes, written to be executable the moment a first real settlement is

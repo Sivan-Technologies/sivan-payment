@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Bank auto-approval + sessions — done, and verified on the live test API
 
 Everything below was checked by curling `sivan-payments-api-test-x9xq.onrender.com`

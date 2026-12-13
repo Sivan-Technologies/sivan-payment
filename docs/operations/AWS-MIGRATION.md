@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Moving api-live to AWS
 
 Scope agreed: **api-live only**, keep Neon, cut over **after launch with live

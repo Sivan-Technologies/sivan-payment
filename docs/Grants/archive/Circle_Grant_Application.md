@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # ⭕ Circle Developer & USDC Ecosystem Grant Application
 **Project Name:** Sivan AI — Universal USDC Global Settlement & Remittance Hub  
 **Target Grant Amount:** $10,000 USDC (Non-Dilutive Grant)  

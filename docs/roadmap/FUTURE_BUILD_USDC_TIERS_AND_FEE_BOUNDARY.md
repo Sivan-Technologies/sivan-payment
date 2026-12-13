@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Plan - USDC Structured Tiers and Fee Boundary Enforcement
 
 Status: ⏳ QUEUED FOR POST-LAUNCH PHASE 2 (Phase 1 Code Freeze Active)  

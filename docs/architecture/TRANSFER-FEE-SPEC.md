@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Transfer fee: pricing crypto-to-crypto sends
 
 **Status:** spec, awaiting sign-off. No code written.

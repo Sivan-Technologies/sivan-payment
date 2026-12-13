@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Plan - Explicit Delivery Deadline Field and Automated Countdown Alerts
 
 Document Identifier: FUTURE_BUILD_DELIVERY_DEADLINE_TIMER

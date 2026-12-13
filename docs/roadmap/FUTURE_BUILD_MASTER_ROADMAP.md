@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Sivan Payment AI - Master Future Build Roadmap
 
 Document Identifier: FUTURE_BUILD_MASTER_ROADMAP

@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Specification: Unified Sivan Transaction PIN and Telegram Mini-App Keypad
 
 Document Identifier: FUTURE_BUILD_TELEGRAM_MINIAPP_PINPAD

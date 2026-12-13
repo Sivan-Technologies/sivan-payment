@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # FUTURE_BUILD_GOD_SERVICE_SPLIT.md
 
 Document Type: Future Build Plan (Architectural Refactor)

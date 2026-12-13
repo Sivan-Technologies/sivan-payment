@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Specification: Chat-Native Global Multi-Currency Virtual Accounts (USD, NGN, GBP, EUR)
 
 Document Identifier: FUTURE_BUILD_USD_VIRTUAL_ACCOUNTS

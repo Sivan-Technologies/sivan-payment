@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Inbound deposits: detection, feed, notification
 
 **Status:** design, awaiting sign-off. No code written yet.

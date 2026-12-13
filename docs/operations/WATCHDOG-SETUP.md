@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Watchdog setup
 
 Polls the APIs every 60s and alerts to Telegram when money stops moving.

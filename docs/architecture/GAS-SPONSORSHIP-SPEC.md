@@ -1,3 +1,5 @@
+> Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
+
 # Gas sponsorship: protecting the balance, and the admin Wallet tab
 
 **Status:** spec, awaiting sign-off. No implementation code written.

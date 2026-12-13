@@ -1,3 +1,5 @@
+> Roadmap document: proposals are not proof of implementation or production availability. Original content retained; verify status against dated evidence.
+
 # Future Build Plan - Celo Native CIP-64 Fee Abstraction via Privy Raw Sign
 
 Document Type: Architecture & Implementation Specification
