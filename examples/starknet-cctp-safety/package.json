@@ -1,0 +1,13 @@
+{
+  "name": "sivan-starknet-cctp-safety-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --require ./test/offline-guard.cjs --import tsx test/safety.ts && node --require ./test/offline-guard.cjs --import tsx test/journal.ts && node --require ./test/offline-guard.cjs --import tsx test/recorded.ts"
+  },
+  "dependencies": { "starknet": "7.6.4" },
+  "devDependencies": { "@electric-sql/pglite": "0.5.4", "@types/node": "22.15.30", "tsx": "4.20.3", "typescript": "5.8.3" }
+}

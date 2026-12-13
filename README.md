@@ -2,6 +2,16 @@
 
 # Sivan Agent Payment Protocol (SAPP)
 
+### Starknet / CCTP engineering showcase
+
+See the [standalone safety example](examples/starknet-cctp-safety/README.md)
+and [dated evidence summary](examples/starknet-cctp-safety/EVIDENCE.md).
+This selected implementation includes isolated tests, not a complete CCTP service
+or a production-ready payment integration. No production deployment is performed
+from this public repository; its EC2 and gateway deployment workflows have been removed.
+The showcase adds no new license grant. Existing repository licensing statements
+remain subject to owner review.
+
 Autonomous Financial Settlement Layer, Service Agreement Coordination and Fiat Off-Ramp on Celo Mainnet.
 
 [![Celo Mainnet: Agent #10089](https://img.shields.io/badge/Celo%20ERC--8004-Agent%20%2310089-35D07F.svg)](https://8004scan.io/agents/celo/10089)

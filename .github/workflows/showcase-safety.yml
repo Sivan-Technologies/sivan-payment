@@ -1,0 +1,20 @@
+name: Standalone Starknet Showcase
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: examples/starknet-cctp-safety
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
