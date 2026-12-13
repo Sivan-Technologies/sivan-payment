@@ -25,4 +25,4 @@ Sivan Payment AI’s narrower wedge is less crowded: an AI-assisted Solana payme
 
 Crowdedness score image:
 
-![Colosseum-backed crowdedness score](assets/colosseum_crowdedness_score.png)
+Colosseum-backed crowdedness score (private artifact omitted)

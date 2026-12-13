@@ -30,9 +30,8 @@ reliability, developer integration, sponsorship operations and measurable adopti
 This is not an approved budget or funded commitment. Verify and date metrics.
 Shared infrastructure costs must not also be billed to a Starknet grant.
 
-The [historical submission](https://github.com/Sivan-Technologies/sivan-payment/blob/2e54fbc7468d3ff2f215d83df8ed1d7d5c901e84/README.md)
-preserves the full hackathon narrative. The evidence index avoids repeating
-participant contact details and internal payment references.
+The [evidence index](EVIDENCE.md) retains scoped technical references without
+republishing private submissions or customer-linked operational records.
 
 ## Architectural flow
 

@@ -78,7 +78,7 @@ Sivan Payment AI enforces a master automated test suite runner (`npm test`) cove
 - Status: 10 Passed, 0 Failed
 - Real Terminal Verification Time: 33.08s
 
-![Sivan Real Terminal Master Test Summary](assets/sivan_test_summary_terminal.png)
+Sivan Real Terminal Master Test Summary (private artifact omitted)
 
 ---
 

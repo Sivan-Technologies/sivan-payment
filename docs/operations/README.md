@@ -5,7 +5,7 @@ Relocated historical documents. Location does not establish current implementati
 - [AWS-MIGRATION.md](AWS-MIGRATION.md)
 - [LAUNCH-RUNBOOK.md](LAUNCH-RUNBOOK.md)
 - [MONITORING.md](MONITORING.md)
-- [PRIVY-PRODUCTION-SIGNER.md](PRIVY-PRODUCTION-SIGNER.md)
+- PRIVY-PRODUCTION-SIGNER.md (private artifact omitted)
 - [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md)
 - [WATCHDOG-SETUP.md](WATCHDOG-SETUP.md)
 

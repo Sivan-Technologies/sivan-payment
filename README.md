@@ -55,13 +55,12 @@ Explore the [ecosystem directory](docs/ecosystems/README.md).
 Network registration does not mean every asset, ramp corridor or cross-chain
 route is available. BNB and BSC refer to the same registry integration.
 
-## Historical Celo submission
+## Publication safety
 
-The [original detailed Celo submission](https://github.com/Sivan-Technologies/sivan-payment/blob/2e54fbc7468d3ff2f215d83df8ed1d7d5c901e84/README.md)
-remains preserved at a fixed commit. Its historical claims about availability,
-custody, fees, timing and security are not blanket current guarantees.
-Personal and operational details were not recopied into the ecosystem summaries.
-Linking the history does not remove or remediate existing public exposure.
+Use the [ecosystem evidence pages](docs/ecosystems/README.md) for scoped technical
+context. Private compliance submissions and customer-linked operational records
+do not belong in this showcase. See the [publication guidance](PUBLICATION-SAFETY.md)
+for contributor and history-cleanup precautions.
 
 ## Licensing status
 

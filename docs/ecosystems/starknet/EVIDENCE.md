@@ -2,7 +2,7 @@
 
 Publication baseline: `2e54fbc`, 13 December 2026.
 
-- [Fixed-version public example](https://github.com/Sivan-Technologies/sivan-payment/tree/2e54fbc7468d3ff2f215d83df8ed1d7d5c901e84/examples/starknet-cctp-safety)
+- [Fixed-version public example](../../../examples/starknet-cctp-safety)
 - [Passing isolated CI](https://github.com/Sivan-Technologies/sivan-payment/actions/runs/49129036300)
 - [Detailed evidence and limitations](../../../examples/starknet-cctp-safety/EVIDENCE.md)
 - [Provenance](../../../examples/starknet-cctp-safety/PROVENANCE.md)
