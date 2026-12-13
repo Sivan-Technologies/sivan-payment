@@ -44,3 +44,23 @@ not an unconditional deliverable. Do not double-charge shared costs across grant
 
 Follow the standalone example instructions. No private backend or production
 credentials are required. Do not run deployment, funding or live signing scripts.
+
+## Architectural flow
+
+Solid arrows show inspected source routing, not verified live success. Dotted
+arrows mark surrounding confirmation or integration boundaries requiring evidence.
+
+```mermaid
+flowchart TD
+  A["Public StarknetAdapter"] --> B["Resolve existing wallet and selected provider"]
+  B --> C["provider.createTransfer"]
+  C --> D["Hash or provider identifier returned"]
+  D -.-> E["Confirm Starknet receipt and reconcile"]
+  E -.-> F["Customer status and receipt"]
+  S["Separate isolated safety showcase"] -.-> E
+```
+
+The executable transfer method delegates to the provider despite older comments describing a refusal. Do not treat those comments as the current method behavior. Signing helpers and paymaster code exist, but this adapter diagram does not certify their complete wiring. The isolated showcase is not automatically wired into this public execution path.
+
+[Shared payment lifecycle](../../architecture/PAYMENT-LIFECYCLE.md) ·
+[Cross-chain boundaries](../../architecture/CROSS-CHAIN-FLOW.md)

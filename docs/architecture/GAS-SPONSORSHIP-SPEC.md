@@ -107,7 +107,7 @@ us funding accounts the user controls.
 
 ## Proposed, in the order you set
 
-### 1. Per-user daily transfer cap — count, not size
+### 1. Per-user daily transfer cap - count, not size
 
 New admin controls beside the transfer fee, since they are the same economic
 lever:
@@ -140,7 +140,7 @@ reached".
 
 - **(a) Fold it into the fee.** When true, add a configurable
   `transferNewRecipientFeeUsd` (default $0.35) to the quote, shown in the
-  confirm dialog as a separate line: *"New recipient account — one-time $0.35"*.
+  confirm dialog as a separate line: *"New recipient account - one-time $0.35"*.
 - **(b) Refuse below a threshold.** Do not sponsor an ATA for transfers under,
   say, $20.
 
@@ -155,11 +155,11 @@ unlike the fee, calling it what it is *is* accurate.
 
 Two new signals:
 
-- `gas_sponsorship_balance` — critical below a configured floor. **Needs
+- `gas_sponsorship_balance` - critical below a configured floor. **Needs
   research: I have not confirmed Privy exposes a balance endpoint.** If they do
   not, this becomes "spend we have recorded ourselves", which is weaker but
   still useful.
-- `gas_spend_24h` — sum of `estimatedRentSol` plus tx fees over 24h, warning at
+- `gas_spend_24h` - sum of `estimatedRentSol` plus tx fees over 24h, warning at
   50% of the daily cap and critical at 90%.
 
 This requires **recording** what each transfer cost, which nothing does today.
@@ -226,14 +226,14 @@ editable copies of one number is how they drift.
 
 Mutation-tested throughout.
 
-- `test:transfer-daily-limits` — count and new-recipient caps, graduation by
+- `test:transfer-daily-limits` - count and new-recipient caps, graduation by
   account age, reset messaging, admin-settability. Mutation: remove the cap,
   confirm 500 transfers succeed.
-- `test:ata-fee` — the surcharge applies only when `createsRecipientAccount` is
+- `test:ata-fee` - the surcharge applies only when `createsRecipientAccount` is
   true, appears in the quote, and is separable in the ledger.
-- `test:gas-circuit-breaker` — trips at the budget, refuses only new-ATA
+- `test:gas-circuit-breaker` - trips at the budget, refuses only new-ATA
   transfers, ordinary transfers still flow, auto-resets.
-- `test:gas-health-signals` — thresholds, and that a missing balance reads as
+- `test:gas-health-signals` - thresholds, and that a missing balance reads as
   unknown rather than zero.
 - Extend `test:wallet-error-honesty` for the quorum display in the admin tab.
 
@@ -241,13 +241,13 @@ Mutation-tested throughout.
 
 ## Open questions
 
-1. **Daily caps** — are the graduated tiers right for an early-phase user base,
+1. **Daily caps** - are the graduated tiers right for an early-phase user base,
    or too tight for a first week?
-2. **ATA cost** — surcharge (recommended) or refuse below a threshold?
+2. **ATA cost** - surcharge (recommended) or refuse below a threshold?
 3. **Does Privy expose a sponsorship balance endpoint?** I have not confirmed
    this. If not, signal 3 is self-reported spend only.
-4. **Gas budget** — is $50/day the right circuit-breaker default?
-5. **Wallet tab scope** — all four sub-tabs now, or Overview + Gas sponsorship
+4. **Gas budget** - is $50/day the right circuit-breaker default?
+5. **Wallet tab scope** - all four sub-tabs now, or Overview + Gas sponsorship
    first and user wallets later?
 6. **Confirm to Privy now?** The two substantive items - backend-built
    transactions, no `CloseAccount` - are already true, so the confirmation is

@@ -41,7 +41,7 @@ Early Stage (Operational MVP / Live Pilot)
 
 Sivan Technologies addresses two critical financial infrastructure problems facing Nigerian youth, freelancers, creative agencies, and SMEs:
 
-1. High Transaction Risk and Fraud in Informal Commerce: Over 80% of digital service transactions in Nigeria take place informally over messaging platforms like Telegram and WhatsApp. Creators, freelancers, and small businesses face severe counterparty risk—service providers fear non-payment after work delivery, while clients fear paying upfront without work verification. Fake bank alerts, payment delays, and lack of verifiable audit trails cause millions of Naira in lost revenue.
+1. High Transaction Risk and Fraud in Informal Commerce: Over 80% of digital service transactions in Nigeria take place informally over messaging platforms like Telegram and WhatsApp. Creators, freelancers, and small businesses face severe counterparty risk - service providers fear non-payment after work delivery, while clients fear paying upfront without work verification. Fake bank alerts, payment delays, and lack of verifiable audit trails cause millions of Naira in lost revenue.
 
 2. Cross-Border Settlement and Agentic AI Payments: As young Nigerian developers and creators provide remote services globally, traditional bank wire transfers take days and lose 5% to 10% in high foreign exchange fees. Furthermore, emerging autonomous AI software agents lack native financial infrastructure to contract services and settle payments trustlessly.
 
@@ -96,7 +96,7 @@ Over 80 percent of digital work and service transactions done by young Nigerians
 
 At Sivan Technologies, we built Sivan Payment AI to solve this exact problem. 
 
-Sivan Payment AI turns casual chat messages into formal, verifiable Service Agreements. Through our AI assistant, users can create an agreement, lock funds safely in digital dollars, submit proof of work, and release payment to their local Nigerian bank account in seconds—with zero friction.
+Sivan Payment AI turns casual chat messages into formal, verifiable Service Agreements. Through our AI assistant, users can create an agreement, lock funds safely in digital dollars, submit proof of work, and release payment to their local Nigerian bank account in seconds - with zero friction.
 
 Our team has built and deployed battle-tested payment infrastructure, full-stack software, and automated regulatory compliance frameworks aligned with Nigerian financial standards.
 

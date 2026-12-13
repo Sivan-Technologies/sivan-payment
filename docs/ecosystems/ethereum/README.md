@@ -29,3 +29,21 @@ Document one exact asset/network journey, authorization, fees, confirmed outcome
 and duplicate/recovery tests. Attach dated sanitized evidence before claiming
 complete customer availability. Do not provision accounts or initiate payments
 against production to evaluate this repository.
+
+## Architectural flow
+
+Solid arrows show inspected source routing, not verified live success. Dotted
+arrows mark surrounding confirmation or integration boundaries requiring evidence.
+
+```mermaid
+flowchart TD
+  A["ethereum: registry selection"] --> B["Shared EvmAdapter"]
+  B --> C["Selected provider: signing and submission"]
+  C --> D["Hash or provider identifier returned"]
+  D -.-> E["Settlement, ledger and receipt: verify surrounding route"]
+```
+
+See the [shared EVM flow](../../architecture/EVM-ADAPTER-FLOW.md) for wallet lookup and provisioning behavior. Network-specific configuration and limitations are described above.
+
+[Shared payment lifecycle](../../architecture/PAYMENT-LIFECYCLE.md) ·
+[Cross-chain boundaries](../../architecture/CROSS-CHAIN-FLOW.md)

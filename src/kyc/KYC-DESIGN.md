@@ -1,4 +1,4 @@
-# Sivan KYC — design and flow
+# Sivan KYC - design and flow
 
 Design document. **No implementation.** Written to be argued with before any code
 is written.
@@ -16,7 +16,7 @@ not on the user ever transacting. So every signup who verifies and then does
 nothing is a **real cash loss**, and the loss scales with signups rather than
 with revenue.
 
-**VERIFIED** — `src/config/env.ts:65-66`:
+**VERIFIED** - `src/config/env.ts:65-66`:
 
 ```ts
 BRIDGE_KYC_COST_USD: z.coerce.number().min(0).default(2),
@@ -41,7 +41,7 @@ what is missing is a **gate** that stops the spend happening in the first place.
 | One $500 on-ramp | $6.25 | $2.00 | **+$4.25** |
 
 **A user must move about $160 before their KYC pays for itself.** At Nigerian
-retail ticket sizes that is not the first transaction — it is several.
+retail ticket sizes that is not the first transaction - it is several.
 
 Now the part that actually decides the business:
 
@@ -80,7 +80,7 @@ Bridge until they have a funded reason to.
 | **Requests a deposit address / VA** | **Yes** | Real money is about to arrive |
 | **Requests an off-ramp** | **Yes** | Real money is about to leave |
 
-This alone should cut KYC spend by the share of signups who never transact —
+This alone should cut KYC spend by the share of signups who never transact -
 which, on the numbers above, is most of them.
 
 ---
@@ -92,7 +92,7 @@ verification are different things and do not have to happen together.**
 
 ```
         ┌──────────────────────────────────────────┐
-        │  LAYER 1 — Sivan identity (cheap, ours)  │
+        │  LAYER 1 - Sivan identity (cheap, ours)  │
         │  NIN / BVN / bank-name match             │
         │  ~$0.10–0.50 via a Nigerian provider     │
         │  Runs on EVERY user who wants to transact│
@@ -100,7 +100,7 @@ verification are different things and do not have to happen together.**
                            │  passes
                            ↓
         ┌──────────────────────────────────────────┐
-        │  LAYER 2 — Provider KYC (expensive)      │
+        │  LAYER 2 - Provider KYC (expensive)      │
         │  Bridge $2  ·  only for USD/EUR/GBP      │
         │  NGN-only users NEVER reach this layer   │
         └──────────────────────────────────────────┘
@@ -112,7 +112,7 @@ the USD/EUR/GBP rails. If most early users are NGN-only, most users cost cents,
 not $2.
 
 Layer 1 also protects Layer 2: a user who fails NIN/BVN never reaches Bridge, so
-we never pay $2 to be told no. **Every rejection Bridge issues is a $2 loss** —
+we never pay $2 to be told no. **Every rejection Bridge issues is a $2 loss** -
 pre-screening converts those into $0.30 losses.
 
 ### Nigerian identity requirements
@@ -122,7 +122,7 @@ accounts and wallets, and expects onboarding to retrieve validated BVN/NIN
 electronically rather than trusting typed input.
 
 **Bridge's own requirement for non-US residents** is a *National identity
-number* — **VERIFIED** at `apidocs.bridge.xyz/platform/customers/compliance/individuals`:
+number* - **VERIFIED** at `apidocs.bridge.xyz/platform/customers/compliance/individuals`:
 
 > National identity number (required for non-Usa residents)
 > ID verification (optional for US residents with minimal payment activity)
@@ -132,16 +132,16 @@ $10,000/transaction, $100,000-lifetime database-check allowance is **US-only**.
 No equivalent carve-out is documented for Nigeria, so we should assume Nigerian
 onboarding needs the national ID number and be ready for ID verification.
 
-**ANSWERED 2026-07-31 — VERIFIED** against Bridge's country table at
+**ANSWERED 2026-07-31 - VERIFIED** against Bridge's country table at
 `apidocs.bridge.xyz/platform/customers/compliance/individuals`:
 
 | Region | Accepted identification types |
 |---|---|
-| **Nigeria** (`Nga`) | `tin` — Tax Identification Number<br>`nin` — **National Identification Number**<br>`bvn` — **Bank Verification Number** |
+| **Nigeria** (`Nga`) | `tin` - Tax Identification Number<br>`nin` - **National Identification Number**<br>`bvn` - **Bank Verification Number** |
 
 Bridge accepts **both NIN and BVN** for Nigeria, natively, as first-class
 identification types. Nigeria is one of the few countries in that table with
-three accepted types — most get only `tin`.
+three accepted types - most get only `tin`.
 
 This is the single most important fact in this document, because it means
 **Layer 1 and Layer 2 verify against the same identifiers.** The cheap Nigerian
@@ -206,7 +206,7 @@ and *by whom*; we do not need to keep the number.
 
 ### Fix the vocabulary while we are here
 
-**VERIFIED** — `src/database/types.ts:7`:
+**VERIFIED** - `src/database/types.ts:7`:
 
 ```ts
 export type CustomerStatus = 'created' | 'kyc_not_started' | 'kyc_incomplete'
@@ -215,7 +215,7 @@ export type CustomerStatus = 'created' | 'kyc_not_started' | 'kyc_incomplete'
 
 But `'active'` is also in circulation elsewhere as a success state. **Two words
 for "this user is good" is how a bug that lets an unverified user transact gets
-written.** Pick one — `kyc_approved` — and normalise at the boundary.
+written.** Pick one - `kyc_approved` - and normalise at the boundary.
 
 ---
 
@@ -243,7 +243,7 @@ provider relationship that may not exist.
 - **Solana is supported**, alongside EVM, Bitcoin and Stellar. Note that
   independent reviews describe Solana as a *secondary* chain for Privy, with
   primary depth on EVM. Worth testing before committing.
-- **Server-side signing exists** via delegated wallets / server sessions —
+- **Server-side signing exists** via delegated wallets / server sessions -
   necessary for "user taps Withdraw, backend signs."
 - **Privy was acquired by Stripe in June 2025** and sits alongside Bridge in
   Stripe's stack.
@@ -251,8 +251,8 @@ provider relationship that may not exist.
 That last point deserves a moment: **choosing Privy + Bridge is not vendor
 diversification.** Both are Stripe. If the concern behind this architecture was
 reducing dependence on one provider, this does not achieve it. It is still the
-right call for *architectural* reasons — a dedicated wallet abstraction beats
-bolting wallets onto a rails provider — but the concentration risk should be
+right call for *architectural* reasons - a dedicated wallet abstraction beats
+bolting wallets onto a rails provider - but the concentration risk should be
 named rather than assumed away.
 
 Also flagged in the security model: the 2-of-3 sharding means **device share +
@@ -301,7 +301,7 @@ Reasons this matters, all of which will happen:
 - an escrow holds funds that are on-chain but not spendable by the holder
 
 Every ledger entry needs an idempotency key and a provider reference. This is
-also where escrow "held" balances live — funds that exist on-chain but are
+also where escrow "held" balances live - funds that exist on-chain but are
 **not** available, which no chain query can tell you.
 
 ---
@@ -344,7 +344,7 @@ Sivan Wallet → Transaction Engine → Provider Router ─┬─ Pajcash
 ```
 
 The user sees `Withdraw 250 USDC → NGN`. Which provider handled it is an
-implementation detail — and, importantly, a detail we can change when a provider
+implementation detail - and, importantly, a detail we can change when a provider
 raises prices or goes down.
 
 ---
@@ -364,7 +364,7 @@ Levers, in order of impact:
    accounts where 1 was needed.)
 5. **Recover the cost in pricing.** The $1.30 on-ramp minimum fee already exists
    and is deliberate. Note it does **not** cover $2 on a single small
-   transaction — breakeven is ~$160 of volume. Worth deciding explicitly whether
+   transaction - breakeven is ~$160 of volume. Worth deciding explicitly whether
    the first transaction should carry more of the onboarding cost.
 6. **Report it.** `onboarding-costs.service.ts` already computes recovered vs
    unrecovered. Put it on the admin dashboard so the number is visible weekly,
@@ -372,15 +372,15 @@ Levers, in order of impact:
 
 ---
 
-## 9. Open questions — answer before building
+## 9. Open questions - answer before building
 
-1. ~~Does Bridge accept Nigerian NIN?~~ **ANSWERED: yes — `nin`, `bvn` and
+1. ~~Does Bridge accept Nigerian NIN?~~ **ANSWERED: yes - `nin`, `bvn` and
    `tin` are all accepted for `Nga` (VERIFIED, §3).** Layer 1 and Layer 2 check
    the same identifiers, so pre-screening genuinely predicts the Bridge outcome.
    Still open: whether photo ID / liveness is additionally required for Nigerian
    individuals. The no-photo-ID allowance is documented as US-only.
 2. **Which Layer 1 provider?** Needs NIN + BVN + bank name match. The NGN
-   on/off-ramp provider is still undecided (0.50% rate, own markup allowed) —
+   on/off-ramp provider is still undecided (0.50% rate, own markup allowed) -
    possibly the same vendor.
 3. **Is the $2 charged on attempt or on approval?** Changes lever 2 entirely. If
    rejections are free, pre-screening is worth much less.
@@ -397,7 +397,7 @@ Levers, in order of impact:
 
 ## 10. What exists today (do not rebuild)
 
-**VERIFIED** — KYC already spans 35 files. Highest concentrations:
+**VERIFIED** - KYC already spans 35 files. Highest concentrations:
 
 | File | Mentions | Role |
 |---|---:|---|
@@ -429,7 +429,7 @@ neither is authoritative.
    burden, because there is nothing real to migrate.
 2. **Two success vocabularies** (`kyc_approved` vs `active`).
 3. **`POST /:userId/sandbox/simulate-kyc-approval` can mark a customer
-   verified.** It must be provably unreachable in production — by test, not only
+   verified.** It must be provably unreachable in production - by test, not only
    by an env check.
 
 ---
@@ -438,11 +438,11 @@ neither is authoritative.
 
 Nothing here is committed; this is the order I would argue for.
 
-1. Levels and status fields — the data model, with `kyc_approved` normalised.
+1. Levels and status fields - the data model, with `kyc_approved` normalised.
 2. Move the `$2` spend behind an intent trigger. **Highest financial impact,
    smallest change.**
 3. Layer 1 identity via the NGN provider.
-4. Ledger — before any wallet writes, so no balance is ever read from chain.
+4. Ledger - before any wallet writes, so no balance is ever read from chain.
 5. Privy wallet provisioning, decoupled from KYC.
 6. Provider router for the fiat leg.
 7. Enhanced verification (L3) once volume justifies it.

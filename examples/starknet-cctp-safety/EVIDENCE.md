@@ -1,4 +1,4 @@
-# Starknet safety showcase — evidence and limitations
+# Starknet safety showcase - evidence and limitations
 
 Evidence date: 13 December 2026.
 Implementation source baseline: `aa9a5c0`. This package is a selected, adapted
@@ -28,7 +28,7 @@ No live accounts, signatures, transfers, payouts or production migrations were
 created by these checks. PGlite is not evidence of multi-process PostgreSQL
 behavior. A component test is not a full customer end-to-end test.
 
-## Broader implementation context — not package verification
+## Broader implementation context - not package verification
 
 The source repository records Sepolia bridge, account-deployment and signing
 demonstrations. Those receipts were not independently reverified for this

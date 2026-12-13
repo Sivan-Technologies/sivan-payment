@@ -1,4 +1,4 @@
-# Sivan AI Identity Architecture — Unified Cross-Channel Identity
+# Sivan AI Identity Architecture - Unified Cross-Channel Identity
 
 This document defines the unified identity architecture for Sivan AI, detailing how user accounts are mapped, linked, and verified across WhatsApp and the Web Dashboard without using expensive SMS OTP.
 

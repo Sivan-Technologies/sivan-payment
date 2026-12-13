@@ -1,4 +1,4 @@
-# Circle Grants & Web3 Infrastructure — Application Packet
+# Circle Grants & Web3 Infrastructure - Application Packet
 
 > Applicant Project: Sivan payment Ai  
 > Target Program: Circle Developer Grants & Web3 Ecosystem Accelerator  

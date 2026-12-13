@@ -1,6 +1,6 @@
-# Sivan KYC Levels — Monnify BVN Review & Specification
+# Sivan KYC Levels - Monnify BVN Review & Specification
 
-Status: **Specification only — no implementation, no database change**
+Status: **Specification only - no implementation, no database change**
 
 ## 1. Context
 
@@ -100,7 +100,7 @@ It should not replace BVN Information Match as the main Level 2 identity check.
 
 ## 5. Recommended Sivan KYC levels
 
-### Level 0 — Account access
+### Level 0 - Account access
 
 Purpose:
 
@@ -134,7 +134,7 @@ supplier payout
 
 ---
 
-### Level 1 — Bank account resolver / payout-name confidence
+### Level 1 - Bank account resolver / payout-name confidence
 
 Purpose:
 
@@ -184,7 +184,7 @@ A bank resolver verifies that the account exists and returns a name. It does not
 
 ---
 
-### Level 2 — BVN Information Match
+### Level 2 - BVN Information Match
 
 Purpose:
 
@@ -237,7 +237,7 @@ risk controls
 
 ---
 
-### Level 2B — BVN + Bank Account Match
+### Level 2B - BVN + Bank Account Match
 
 Purpose:
 

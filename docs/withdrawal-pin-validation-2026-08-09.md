@@ -1,10 +1,10 @@
-# Withdrawal PIN — live validation
+# Withdrawal PIN - live validation
 
 **Date:** 2026-08-09
 **Against:** local API, real Postgres, `WITHDRAWAL_PIN_ENFORCED=true`
 **Account:** a real developer account with a linked Telegram identity and a saved
 payout account. Identifiers, the PIN and the destination account number are
-deliberately omitted — see "A note on this document" at the end.
+deliberately omitted - see "A note on this document" at the end.
 
 
 Every result below is an HTTP response from a running server, not a unit test with
@@ -15,28 +15,28 @@ up to and including the provider call is the production one.
 
 ## The result that matters
 
-A real NGN off-ramp transfer — `ngnt_3656568a-f531-4a21-a3af-08f7fb37d6e6`,
-5 USDC → ₦7,350 — was created **only** on the request that carried the correct PIN.
+A real NGN off-ramp transfer - `ngnt_3656568a-f531-4a21-a3af-08f7fb37d6e6`,
+5 USDC → ₦7,350 - was created **only** on the request that carried the correct PIN.
 The four requests before it, differing only in what they presented for
 authorisation, were all refused. The control gates money movement, not a
 screen in front of it.
 
 ---
 
-## Rail 1 — Bridge (`POST /api/withdrawals`)
+## Rail 1 - Bridge (`POST /api/withdrawals`)
 
 | # | Request | Result | Code |
 |---|---------|--------|------|
-| 1 | no PIN, none ever set | refused | `PIN_NOT_SET` — "Set a withdrawal PIN before you withdraw." |
-| 2 | no PIN, PIN exists | refused | `PIN_REQUIRED` — "Enter your withdrawal PIN to approve this withdrawal." |
-| 3 | wrong PIN `999111` | refused, 403 | `PIN_INVALID` — "That PIN is not correct." |
+| 1 | no PIN, none ever set | refused | `PIN_NOT_SET` - "Set a withdrawal PIN before you withdraw." |
+| 2 | no PIN, PIN exists | refused | `PIN_REQUIRED` - "Enter your withdrawal PIN to approve this withdrawal." |
+| 3 | wrong PIN `999111` | refused, 403 | `PIN_INVALID` - "That PIN is not correct." |
 | 4 | correct PIN | **passed the guard** | advanced to business validation |
 
 1 and 2 differ by design. A user who has never set a PIN needs Settings; a user
 who has one needs a prompt. One code for both would send someone who already has
 a PIN to a page telling them to create it.
 
-## Rail 2 — NGN / Breet (`POST /api/ngn/offramp/orders`)
+## Rail 2 - NGN / Breet (`POST /api/ngn/offramp/orders`)
 
 The rail that would have made the whole control theatre, since changing the
 destination currency to NGN is not an attack so much as a menu choice.
@@ -51,23 +51,23 @@ Run against a real quote `ngnq_f99a4a64…` (5 USDC → ₦7,350).
 | 9 | correct PIN | **transfer created** | `ngnt_3656568a…`, `awaiting_crypto_deposit` |
 
 7 and 8 are the replay attacks the binding exists to stop, and they are refused
-on the rail whose request body is only `{ userId, quoteId }` — the one where it
+on the rail whose request body is only `{ userId, quoteId }` - the one where it
 would have been easiest to shrug and skip the check.
 
 ## PIN handling
 
 | Check | Result |
 |-------|--------|
-| Weak PIN `111111` | refused — "avoid repeating the same digit" |
-| Weak PIN `123456` | refused — "avoid running sequences like 123456" |
+| Weak PIN `111111` | refused - "avoid repeating the same digit" |
+| Weak PIN `123456` | refused - "avoid running sequences like 123456" |
 | PIN in server logs | **0 occurrences** across the entire run |
 
 ## Chat channel (Telegram)
 
 | Check | Result |
 |-------|--------|
-| `withdrawal-pin-status` for the linked identity | `{"hasPin":true}` — bot prompts |
-| Same call for an unknown identity | `{"hasPin":false}` — byte-identical to an account with no PIN |
+| `withdrawal-pin-status` for the linked identity | `{"hasPin":true}` - bot prompts |
+| Same call for an unknown identity | `{"hasPin":false}` - byte-identical to an account with no PIN |
 | Wrong PIN over Telegram | `403 "That PIN is not correct."`, **no token minted** |
 | Correct PIN over Telegram | token minted, bound to amount + currency + destination, ~2 min expiry |
 
@@ -96,7 +96,7 @@ plainly in the handoff, because it is invisible until someone builds the UI and
 finds both branches behaving identically.
 
 **2. `GET /api/ngn/quote` takes ~62 seconds locally.**
-Not a hang and not caused by this work — the mock provider is simply slow on
+Not a hang and not caused by this work - the mock provider is simply slow on
 this path. It cost two failed runs here; anyone testing this rail should budget
 a 90-second timeout, and it is worth a look on its own merits before launch.
 
@@ -105,7 +105,7 @@ a 90-second timeout, and it is worth a look on its own merits before launch.
 ## Still open
 
 **The bots cannot prompt for a PIN.** There is no PIN code in the Telegram or
-WhatsApp layer — no prompt, no call to `/api/identity/verify-pin`, no forwarding
+WhatsApp layer - no prompt, no call to `/api/identity/verify-pin`, no forwarding
 of a step-up token. The API half is proven and waiting; the chat half does not
 exist yet.
 
@@ -116,7 +116,7 @@ in Settings and withdraw normally.
 
 Deploy order:
 
-1. Ship the API with the flag **off** (its default) — no behaviour change.
+1. Ship the API with the flag **off** (its default) - no behaviour change.
 2. Ship the bot prompt and the web PIN card.
 3. Give users a window to set a PIN.
 4. Then, and only then, turn the flag on.

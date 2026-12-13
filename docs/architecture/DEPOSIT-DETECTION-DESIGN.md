@@ -65,7 +65,7 @@ whether that came from a poller, an RPC webhook or Privy.
 
 ---
 
-## Layer 1 — the deposit record
+## Layer 1 - the deposit record
 
 New table `wallet_deposits` (migration `042`), new `WalletDepositRecord`, and
 `walletDeposits` on the JSON DB shape. Both database implementations, as with
@@ -96,7 +96,7 @@ interface WalletDepositRecord {
 
 ### Idempotency is the whole ballgame
 
-Deposits get seen more than once — Privy is explicitly "at least once" with
+Deposits get seen more than once - Privy is explicitly "at least once" with
 retries, RPC webhooks re-fire, and a poller re-reads the same balance. A
 duplicate here means a duplicated feed row and, worse, a second "you received
 money" message for money received once.
@@ -105,7 +105,7 @@ money" message for money received once.
   A check-then-insert races against itself the moment two detectors overlap.
 - With a tx hash: `${chain}:${txHash}:${logIndex ?? 0}`.
 - Poll+diff has no tx hash, so: `${chain}:${address}:${asset}:balance:${windowStart}`
-  where the window is the poll tick. Deliberately coarse — it means two real
+  where the window is the poll tick. Deliberately coarse - it means two real
   deposits inside one tick collapse into one record. Documented as a known
   limitation of that detector, and it disappears the moment we move to
   webhooks. Preferable to the alternative, which is duplicate credit rows.
@@ -116,14 +116,14 @@ money" message for money received once.
 
 Important boundary. `wallet_deposits` is an **observation log**, not a ledger.
 Spendable balance still comes from `unified-balance.service.ts` reading the
-chain. The deposit record exists to say *"this happened, at this time"* — it
+chain. The deposit record exists to say *"this happened, at this time"* - it
 must never become a second source of truth for how much money someone has, or
 we get the classic drift between ledger and chain. Called out here because it
 is the obvious next thing someone will be tempted to do.
 
 ---
 
-## Layer 2 — the activity feed
+## Layer 2 - the activity feed
 
 `activityFeed.ts` gains a seventh source. It already merges six and sorts by
 `createdAt`, so this is genuinely small:
@@ -147,7 +147,7 @@ for (const d of sources.walletDeposits ?? []) {
 
 Notes:
 
-- `direction: 'in'` — the arrow and the `+` sign already handle the rest.
+- `direction: 'in'` - the arrow and the `+` sign already handle the rest.
 - `network` is populated, so this row gets a chain logo under the inline-logo
   design. Takes the feed from 3-of-6 network-bearing sources to 4-of-7.
 - The frontend must load a seventh source. That is a real change to the
@@ -156,7 +156,7 @@ Notes:
 
 ---
 
-## Layer 3 — notification
+## Layer 3 - notification
 
 `notifiedAt` on the record is what makes this safe: the notifier claims a row
 by stamping it, so a crash between "send" and "mark" cannot re-send, and a
@@ -164,12 +164,12 @@ notification is never owed twice.
 
 Delivery is a separate concern from detection. Given Sivan is chat-first, and
 `whatsapp-layer` / `telegram-layer` exist, and `SiaNotify` is already a
-webhook-ingestion + notification engine with SIVAN as a tenant — the sequencing
+webhook-ingestion + notification engine with SIVAN as a tenant - the sequencing
 I would suggest is:
 
-1. **In-app** (the feed row itself + an unread marker) — no cross-repo work.
-2. **Email** — `sendEmail()` already exists and Resend is wired in production.
-3. **WhatsApp / Telegram** — highest value, most integration work. Separate PR.
+1. **In-app** (the feed row itself + an unread marker) - no cross-repo work.
+2. **Email** - `sendEmail()` already exists and Resend is wired in production.
+3. **WhatsApp / Telegram** - highest value, most integration work. Separate PR.
 
 Doing 1 and 2 first means the deposit is *visible and recorded* immediately;
 chat delivery becomes an additive change rather than a prerequisite.
@@ -182,7 +182,7 @@ A deposit is not final the instant it is seen. My recommendation:
 
 **Notify on first sight, marked pending; flip to confirmed.** This is what
 exchanges themselves do, so it matches user expectation. The anxious moment is
-"I sent it and nothing happened" — resolving that fast is worth more than
+"I sent it and nothing happened" - resolving that fast is worth more than
 sending one perfectly-final message later. `status` carries the state and the
 feed row already renders a status pill.
 
@@ -209,7 +209,7 @@ in before launch with no vendor call. And because layer 1 is the seam, swapping
 in the RPC detector later does not touch layers 2 or 3.
 
 Against Privy specifically, beyond the cost: Privy webhooks only see wallets
-Privy issued. There is a live `bridge`/`privy` provider switch — if that ever
+Privy issued. There is a live `bridge`/`privy` provider switch - if that ever
 moves, Privy-based deposit detection silently stops. Address-keyed detection
 does not care who issued the wallet.
 
@@ -222,12 +222,12 @@ swallowed and logged, `.unref()`, and one run at boot because a deploy is
 exactly when an event is most likely to have been missed.
 
 Reuses `listUserWallets` + `getBalances(providerWalletId, customerId, address, chain)`
-— already chain-aware since the double-count fix.
+ - already chain-aware since the double-count fix.
 
 **Cost concern:** polling every wallet on a timer is O(users × chains) RPC
 calls per tick. At launch scale that is fine; it will not be at 10k users.
 Mitigation is to poll only wallets with recent activity, but that is premature
-now — flagging it so it is a known scaling limit rather than a surprise.
+now - flagging it so it is a known scaling limit rather than a surprise.
 
 ---
 
@@ -235,14 +235,14 @@ now — flagging it so it is a known scaling limit rather than a surprise.
 
 Mutation-tested throughout, per the standing rule.
 
-- `test:deposit-detection` — diff logic, no deposit on balance decrease, no
+- `test:deposit-detection` - diff logic, no deposit on balance decrease, no
   deposit on zero delta, correct amount on increase.
-- `test:deposit-idempotency` — **the critical suite.** Same observation twice
+- `test:deposit-idempotency` - **the critical suite.** Same observation twice
   → one record. Concurrent inserts → one record. Different tx, same amount →
   two records. Mutation: drop the UNIQUE constraint, confirm failure.
-- `test:deposit-notification` — `notifiedAt` prevents re-send; crash between
+- `test:deposit-notification` - `notifiedAt` prevents re-send; crash between
   send and stamp does not double-notify.
-- `test:activity-feed` — extend existing 68 assertions for the 7th source.
+- `test:activity-feed` - extend existing 68 assertions for the 7th source.
 - Guard that pending-deposit wording never claims spendability.
 
 ---

@@ -39,14 +39,14 @@ plan: **you never need a maintenance window.**
 | Compute | Render free plan → AWS |
 | TLS / domain | Cloudflare already terminates. Unchanged. |
 | Object storage | R2 (`uploads.sivantech.online`). Unchanged. |
-| Secrets | **31 env vars marked `sync: false`** — dashboard-only, they do NOT live in `render.yaml` and will NOT migrate themselves |
+| Secrets | **31 env vars marked `sync: false`** - dashboard-only, they do NOT live in `render.yaml` and will NOT migrate themselves |
 
 The app is already cloud-native: binds `0.0.0.0:$PORT`, no local disk writes on
 the Postgres path, 12 dependencies, Node >= 20.
 
 ---
 
-## Which compute — recommendation
+## Which compute - recommendation
 
 You asked me to choose. **AWS App Runner.**
 
@@ -54,7 +54,7 @@ Reasoning, given you are solo-operating this with live traffic:
 
 - It is the closest thing to Render, so the mental model does not change.
   Health checks, TLS, rolling deploys and autoscaling are handled.
-- No cold start on a provisioned instance — which was your original reason for
+- No cold start on a provisioned instance - which was your original reason for
   leaving Render.
 - No ALB, target groups, subnets or security groups to get wrong at 2am.
 - It runs a container OR builds from your repo, so you are not forced into
@@ -69,7 +69,7 @@ outgrow App Runner; the container image is portable.
 and it is cheap, but you inherit patching, PM2/systemd supervision, nginx, log
 rotation and certificate renewal. That is real ongoing work for one person.
 
-If you want to use the EC2 box anyway, everything below still applies — only
+If you want to use the EC2 box anyway, everything below still applies - only
 the deploy step differs, and it is noted where relevant.
 
 ---
@@ -94,7 +94,7 @@ because all 40 migrations are idempotent (verified: `npm run test:migrations`,
 **On AWS this becomes dangerous the moment you run more than one instance.**
 Two tasks starting together run 40 concurrent `CREATE TABLE IF NOT EXISTS` /
 `ALTER TABLE` statements against the same database. Idempotent does not mean
-concurrency-safe — two sessions doing `ALTER TABLE` on the same relation will
+concurrency-safe - two sessions doing `ALTER TABLE` on the same relation will
 deadlock or error.
 
 **Do not put `db:migrate` in the container start command.** Run it as a
@@ -104,7 +104,7 @@ separate one-shot step before rolling out new tasks.
 
 `render.yaml` has 81 env keys for api-live; **31 are `sync: false`**, meaning
 the value exists only in the Render dashboard. They will not appear in any
-file you copy. The full list is in the appendix — miss one and the service
+file you copy. The full list is in the appendix - miss one and the service
 starts and then fails at the first request that needs it.
 
 `PRIVY_AUTHORIZATION_PRIVATE_KEY` and `PRIVY_AUTHORIZATION_KEY_QUORUM_ID` must
@@ -115,7 +115,7 @@ means the backend cannot sign withdrawals.
 
 ## The plan
 
-### Phase 0 — before you touch AWS
+### Phase 0 - before you touch AWS
 
 1. Export the 31 secrets from the Render dashboard into a password manager.
    Do not paste them into a terminal, a chat, or a file in the repo.
@@ -123,19 +123,19 @@ means the backend cannot sign withdrawals.
    baseline: `GET /health/operational` should be `ok`.
 3. Note the current Render URL. That is your rollback target.
 
-### Phase 1 — stand it up in parallel
+### Phase 1 - stand it up in parallel
 
 Nothing customer-facing changes in this phase. The Render service keeps
 serving all traffic.
 
-1. Create the App Runner service in **us-east-1** — same region as Neon.
+1. Create the App Runner service in **us-east-1** - same region as Neon.
    Cross-region would add ~70ms to every query.
 2. Set all 81 env vars. `PORT` is supplied by the platform; the app already
    reads it.
 3. Health check path `/health`. It is unauthenticated and returns in ~0.1s.
 4. Deploy. Do **not** point anything at it yet.
 
-### Phase 2 — prove it before trusting it
+### Phase 2 - prove it before trusting it
 
 Run these against the new AWS hostname directly, before any traffic moves:
 
@@ -150,7 +150,7 @@ curl -s -o /dev/null -w "%{time_total}\n" $AWS/api/users/x/FAKE   # want < 0.5s
 
 That last one is the tell. On Render before the perf fix it was 5.8s because
 every request paid a 28-table read. If it is slow on AWS, the container is
-misconfigured — probably a cross-region database.
+misconfigured - probably a cross-region database.
 
 Then the real check, with your live admin key:
 
@@ -161,7 +161,7 @@ curl -s $AWS/api/admin/ngn/provider-health -H "x-admin-api-key: $KEY" | jq .data
 Wants `available: true`. This proves the Breet credentials actually
 authenticate from the new network, not merely that the env var is set.
 
-### Phase 3 — cut over
+### Phase 3 - cut over
 
 1. Run migrations **once**, manually, from your machine or a one-shot task:
    `DATABASE_URL=<neon> npm run db:migrate`
@@ -172,13 +172,13 @@ authenticate from the new network, not merely that the env var is set.
 
 Because the worker is the switch, this is effectively instant and reversible.
 
-### Phase 4 — after it is stable
+### Phase 4 - after it is stable
 
 - Leave the Render service running for at least a week, stopped but not
   deleted. It is your rollback.
 - Point Breet's **production** webhook at the AWS host only after you have
   seen a successful settlement. Breet retries non-2xx for 24h, so a brief
-  overlap is safe, but two hosts receiving the same webhook is not — the
+  overlap is safe, but two hosts receiving the same webhook is not - the
   handler is idempotent per `id`, but only within one database, which you
   share, so this is actually fine. Still: change it once, deliberately.
 
@@ -210,7 +210,7 @@ step.
 
 ---
 
-## Appendix — the 31 secrets that will not migrate themselves
+## Appendix - the 31 secrets that will not migrate themselves
 
 ```
 ADMIN_API_KEY                        PAJ_RAMP_DEFAULT_RECIPIENT_ADDRESS
@@ -231,7 +231,7 @@ PAJ_RAMP_DEFAULT_ACCOUNT_NUMBER      WALLET_PROVIDER
 PAJ_RAMP_DEFAULT_BANK_ID
 ```
 
-`WALLET_PROVIDER` and `NGN_PROVIDER` are `sync: false` deliberately — a
+`WALLET_PROVIDER` and `NGN_PROVIDER` are `sync: false` deliberately - a
 hardcoded `value:` in `render.yaml` is re-applied on every blueprint sync and
 silently reverted `WALLET_PROVIDER` once already. Carry the same discipline to
 AWS: set them in the service config, never in a committed file.

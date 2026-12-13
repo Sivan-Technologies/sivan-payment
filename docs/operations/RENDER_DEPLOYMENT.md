@@ -77,7 +77,7 @@ healthCheckPath: /health
 
 ## 3. Backend Environment Variables
 
-### TEST lane — `sivan-payments-api-test`
+### TEST lane - `sivan-payments-api-test`
 
 Use `.env.test.example` as the source of truth.
 
@@ -121,7 +121,7 @@ BRIDGE_KYC_COST_USD=2
 BRIDGE_KYB_COST_USD=10
 ```
 
-### LIVE lane — `sivan-payments-api-live`
+### LIVE lane - `sivan-payments-api-live`
 
 Use `.env.live.example` as the source of truth.
 

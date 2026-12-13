@@ -1,4 +1,4 @@
-# Sivan payment Ai — Future Voice-Activated Agentic Settlement Roadmap
+# Sivan payment Ai - Future Voice-Activated Agentic Settlement Roadmap
 
 Purpose: Architectural blueprint and implementation plan for Voice-Activated Agentic Settlement ("Voice-to-Settlement") within Sivan payment Ai.
 
@@ -57,7 +57,7 @@ Phase 4: Voice-Activated Autonomous AI-to-AI Agent Contracting
 4. COMMERCIAL & INVESTOR PITCH IMPACT
 
 Pitch Narrative for Colosseum Accelerator & VCs:
-Sivan payment Ai is building Voice-Activated Agentic Transaction Infrastructure—enabling anyone in Africa and worldwide to create, fund, and settle multi-currency Service Agreements on Solana simply by speaking a voice command.
+Sivan payment Ai is building Voice-Activated Agentic Transaction Infrastructure - enabling anyone in Africa and worldwide to create, fund, and settle multi-currency Service Agreements on Solana simply by speaking a voice command.
 
 ---
 

@@ -10,3 +10,9 @@ Relocated historical documents. Location does not establish current implementati
 - [VERIFICATION-AND-SESSION-CHANGES.md](VERIFICATION-AND-SESSION-CHANGES.md)
 
 [Documentation index](../README.md)
+
+## Architecture diagrams
+
+- [Payment lifecycle and recovery](PAYMENT-LIFECYCLE.md)
+- [Shared EVM adapter flow](EVM-ADAPTER-FLOW.md)
+- [Cross-chain model and CCTP boundaries](CROSS-CHAIN-FLOW.md)

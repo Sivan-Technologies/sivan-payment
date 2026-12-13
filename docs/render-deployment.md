@@ -1,4 +1,4 @@
-# Render + Vercel Deployment Guide — Sivan Payments Dual Lanes
+# Render + Vercel Deployment Guide - Sivan Payments Dual Lanes
 
 Sivan Payments uses two isolated lanes:
 
@@ -134,7 +134,7 @@ LIVE env:
 VITE_API_BASE_URL=https://sivan-payments-api-live.onrender.com
 ```
 
-## Admin frontend — moved to Admin Hub
+## Admin frontend - moved to Admin Hub
 
 The standalone `frontend-admin/` Vite app has been removed from this repository.
 The official admin frontend now lives in:

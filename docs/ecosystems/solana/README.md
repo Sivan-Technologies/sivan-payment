@@ -29,3 +29,24 @@ Document one exact asset/network journey, authorization, fees, confirmed outcome
 and duplicate/recovery tests. Attach dated sanitized evidence before claiming
 complete customer availability. Do not provision accounts or initiate payments
 against production to evaluate this repository.
+
+## Architectural flow
+
+Solid arrows show inspected source routing, not verified live success. Dotted
+arrows mark surrounding confirmation or integration boundaries requiring evidence.
+
+```mermaid
+flowchart TD
+  A["SolanaAdapter"] --> B["Resolve provider and stored wallet"]
+  B --> C["Missing wallet may be provisioned"]
+  B --> D["provider.createTransfer"]
+  C --> D
+  D --> E["Provider signing and Solana submission"]
+  E --> F["Hash or provider identifier returned"]
+  F -.-> G["Confirm settlement before final receipt"]
+```
+
+The adapter delegates execution to the selected provider. SPL helpers are available in the source; their presence does not prove every provider uses the same execution path.
+
+[Shared payment lifecycle](../../architecture/PAYMENT-LIFECYCLE.md) ·
+[Cross-chain boundaries](../../architecture/CROSS-CHAIN-FLOW.md)

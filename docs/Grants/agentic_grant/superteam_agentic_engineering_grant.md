@@ -1,4 +1,4 @@
-# Superteam Earn — Agentic Engineering Grant Application Packet
+# Superteam Earn - Agentic Engineering Grant Application Packet
 
 Grant Program: Superteam Earn Agentic Engineering Grant ($200 USDG)
 Listing URL: https://superteam.fun/earn/grants/agentic-engineering

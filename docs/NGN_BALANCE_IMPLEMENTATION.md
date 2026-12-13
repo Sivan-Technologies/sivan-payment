@@ -42,7 +42,7 @@ replacement. USDC/USDT behavior is unchanged. Existing payment funding-sync call
 to that legacy endpoint must be replaced for NGN with committed-event processing
 before rollout. Do not deploy this as a completed customer feature.
 
-## Runtime wiring still required — do not bypass these gates
+## Runtime wiring still required - do not bypass these gates
 
 1. **Canonical identities and authorization**: runtime now validates user JWTs
    and consumes existing PIN step-up tokens bound to user/amount/agreement/action.

@@ -54,7 +54,7 @@ returns `review` with the consent URL in `matchedFields.consentUrl`, plus the
 `completeBvnConsent(reference, claimed)`.
 
 > **The catastrophic shortcut.** Reading "HTTP 200 + `status: success`" from
-> step 1 as a pass would grant Level 2 — and a NGN 5,000,000 ceiling — to
+> step 1 as a pass would grant Level 2 - and a NGN 5,000,000 ceiling - to
 > anyone who typed eleven digits, with no consent and no verification. The
 > initiation response looks maximally successful, which is exactly what makes
 > it dangerous. `scripts/test-flutterwave-bvn.ts` asserts this cannot happen,
@@ -98,7 +98,7 @@ moment a user presses it.
 > `z.coerce.boolean()` is JavaScript truthiness, so the *string* `'false'` is a
 > non-empty string and coerces to **`true`**. Writing
 > `FLUTTERWAVE_BVN_ALLOW_V2_DIRECT=false` would have silently *enabled* the
-> no-consent path — the exact opposite of the operator's instruction, on a
+> no-consent path - the exact opposite of the operator's instruction, on a
 > compliance switch. This shipped and was caught by a test that expected v3 and
 > saw v2.
 
@@ -117,11 +117,11 @@ FLUTTERWAVE_SECRET_KEY=FLWSECK-...
 FLUTTERWAVE_BVN_ALLOW_V2_DIRECT=true
 ```
 
-With Monnify's keys absent it is left **out** of the chain entirely — attempting
+With Monnify's keys absent it is left **out** of the chain entirely - attempting
 a vendor with no key turns one clean failure into two. Flutterwave answers, and
 `isKycLevelProviderConfigured()` returns true so the Level 2 button is still
 offered. (It previously read only `KYC_LEVEL_PROVIDER`, so it hid the step even
-when the backup could answer — exactly the Monnify-unapproved case.)
+when the backup could answer - exactly the Monnify-unapproved case.)
 
 The day Monnify approves the account, add the keys. Monnify leads the chain
 again on the next request. **No code change, no deploy.**
@@ -131,13 +131,13 @@ again on the next request. **No code change, no deploy.**
 | Provider outcome | Meaning | Behaviour |
 |---|---|---|
 | throws 403 / 503 / network | "cannot answer" | **fall through** |
-| throws 400 | *our* request is malformed | **rethrow** — a second vendor cannot help, and it costs another ₦50 |
+| throws 400 | *our* request is malformed | **rethrow** - a second vendor cannot help, and it costs another ₦50 |
 | returns `failed` | "answered: name does not match" | **return it** |
 | returns `review` | "answered: needs a human" | **return it** |
 | returns `matched` | "answered: yes" | **return it** |
 
 Failing over on a `failed` verdict would mean asking each vendor in turn until
-one says `matched` — shopping for a yes. A user whose BVN belongs to somebody
+one says `matched` - shopping for a yes. A user whose BVN belongs to somebody
 else would be refused by Monnify, handed to Flutterwave for a second opinion on
 identical facts, and any disagreement becomes a free pass to Level 2 and a
 ₦5,000,000 ceiling. Only a thrown error advances the chain.
@@ -150,15 +150,15 @@ identical facts, and any disagreement becomes a free pass to Level 2 and a
   not the word "failover"
 - audits carry `bvnLast4` only, never the BVN
 
-`health()` reports the whole chain — `chain: monnify=down, flutterwave=up —
-PRIMARY monnify IS DOWN, serving from flutterwave` — so an operator can see the
+`health()` reports the whole chain - `chain: monnify=down, flutterwave=up -
+PRIMARY monnify IS DOWN, serving from flutterwave` - so an operator can see the
 primary is broken while the feature still works.
 
 Tested in `scripts/test-kyc-provider-failover.ts` (42 assertions, 5 mutations).
 
 ---
 
-## 4. Capability differences — read before switching
+## 4. Capability differences - read before switching
 
 | Check | Monnify | Flutterwave |
 |---|---|---|
@@ -172,7 +172,7 @@ returning a cheerful `matched`. Inventing a verification that never happened is
 worse than an error message naming the provider that can actually do it.
 
 **Cost note:** ₦50 per call, billed against the Flutterwave wallet. A failing
-integration that retries is a *spending* bug, not just a broken one — which is
+integration that retries is a *spending* bug, not just a broken one - which is
 why nothing in the provider retries on its own.
 
 ---
@@ -186,7 +186,7 @@ NGN 5,000,000 ceiling to an unverified person.
 - **Watchlisted is never a pass.** NIBSS returns a `watchlisted` field. It is
   checked *first* so no later branch can talk past it, and the flag is recorded
   for the reviewer. A perfect name match on a watchlisted BVN is `review`.
-- **Name is load-bearing.** Either name disagreeing is `failed` — a different
+- **Name is load-bearing.** Either name disagreeing is `failed` - a different
   person, whatever else lines up.
 - **Missing ≠ mismatched.** A field NIBSS did not return is absent from
   `matchedFields`, not `false`. "We could not check this" and "this disagreed"
@@ -226,7 +226,7 @@ call with **no consent step**. It is simpler, and it is the wrong default: the
 CBN expects consent before a merchant reads BVN data.
 
 It is reachable behind `FLUTTERWAVE_BVN_ALLOW_V2_DIRECT=true` for accounts that
-still have it enabled, because a silent fallback would be worse — skipping
+still have it enabled, because a silent fallback would be worse - skipping
 consent is a compliance decision, and it should be one an operator makes
 knowingly and can be audited on. When enabled:
 
@@ -259,11 +259,11 @@ consent, ignoring the watchlist flag, passing an empty record, dropping the
 | Provider implemented | ✅ `flutterwave-kyc-level.provider.ts` |
 | Registered and selectable | ✅ `kyc-level-provider-registry.ts` |
 | Unit tested | ✅ 48 assertions, 5 mutations |
-| **Run against real Flutterwave** | ❌ **never** — no key held |
+| **Run against real Flutterwave** | ❌ **never** - no key held |
 | Consent redirect page built | ❌ frontend must handle the return from NIBSS |
 | Webhook receiver | ❌ polling `completeBvnConsent` only |
 
 The last three are the remaining work. Until a real key exists, this is a
-correct implementation of a documented API, not a proven integration — the
+correct implementation of a documented API, not a proven integration - the
 distinction that matters, and the same one that applies to the Bridge → Privy
 sweep.

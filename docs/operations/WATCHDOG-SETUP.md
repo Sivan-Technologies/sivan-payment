@@ -34,7 +34,7 @@ switch. One monitor, inside any free tier.
 works normally even while a bot has a production webhook. Only `getUpdates`
 conflicts (409), and that is just chat-id discovery, not sending.
 
-So reuse `@SivanAi_bot`. What you *should* separate is the **destination** —
+So reuse `@SivanAi_bot`. What you *should* separate is the **destination** -
 alerts must not land in the same place as customer OTPs, or a 3am critical
 scrolls past between one-time codes.
 
@@ -44,12 +44,12 @@ and it is currently empty.
 ### Create the alerts channel
 
 1. Telegram → **New Channel** → name it `Sivan Alerts` (private is fine)
-2. Add your bot as an **admin** of the channel — admin rights are required to
+2. Add your bot as an **admin** of the channel - admin rights are required to
    post; plain membership is not enough
 3. Post any message in the channel
 4. Forward that message to `@userinfobot`, which replies with the channel id
 
-Channel ids look like `-1001234567890`. **Keep the leading minus sign** — it is
+Channel ids look like `-1001234567890`. **Keep the leading minus sign** - it is
 part of the id, not a typo.
 
 Then run `npm run setup:alerts` and paste the token and that id. The script

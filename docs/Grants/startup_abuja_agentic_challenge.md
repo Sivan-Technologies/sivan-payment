@@ -1,4 +1,4 @@
-# 2026 Startup Abuja Agentic AI Innovation Challenge — Application Packet
+# 2026 Startup Abuja Agentic AI Innovation Challenge - Application Packet
 
 > Applicant Project: Sivan payment Ai  
 > Target Accelerator: Startup Abuja Agentic AI Innovation Challenge  

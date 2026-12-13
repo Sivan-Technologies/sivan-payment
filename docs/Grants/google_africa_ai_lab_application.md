@@ -1,4 +1,4 @@
-# Google Africa Applied AI Lab — Official Application Packet
+# Google Africa Applied AI Lab - Official Application Packet
 
 > Applicant Project: Sivan payment Ai  
 > Target Program: Google Africa Applied AI Lab (2026 Cohort)  

@@ -1,4 +1,4 @@
-# Superteam Earn Agentic Engineering Grant — Action Tracker (`next_action.md`)
+# Superteam Earn Agentic Engineering Grant - Action Tracker (`next_action.md`)
 
 > Target Grant: Superteam Earn Agentic Engineering Grant ($200 USDG)  
 > Listing URL: [https://superteam.fun/earn/grants/agentic-engineering](https://superteam.fun/earn/grants/agentic-engineering)  
@@ -33,4 +33,4 @@
 
 ---
 
-Last Updated: 2026-08-19 — Status: Superteam Earn Grant Packet Ready in `docs/Grants/agentic_grant/` ✅
+Last Updated: 2026-08-19 - Status: Superteam Earn Grant Packet Ready in `docs/Grants/agentic_grant/` ✅

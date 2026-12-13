@@ -1,4 +1,4 @@
-# Sivan payment Ai — Universal Grant Application Q&A Packet
+# Sivan payment Ai - Universal Grant Application Q&A Packet
 
 > Purpose: Copy-paste ready, highly polished application responses tailored for Google Africa's Applied AI Lab, Startup Abuja Agentic AI Innovation Challenge, Circle Grants, and the Agentic AI Foundation.
 
@@ -56,7 +56,7 @@ Answer:
 Prompt: What is the current state of your product? Is it a prototype, or do you have a working system?
 
 Answer:
-> Sivan payment Ai is not a theoretical pitch deck or prototype—it is live, production-ready software.
+> Sivan payment Ai is not a theoretical pitch deck or prototype - it is live, production-ready software.
 >
 > Empirical Validation Milestones Achieved:
 > - Multi-Channel Operational Parity: Live working applications across Web Admin Hub, Telegram (`@SivanAi_bot`), and WhatsApp gateways.

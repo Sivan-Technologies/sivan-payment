@@ -14,7 +14,7 @@ Render, alongside the API, declared in the repo root `render.yaml`:
 | `sivan-payments-user-live` | static | **no** | `sivan-payments-api-live-cgqi` |
 
 A **static site**, not a web service. Vite emits plain files and there is no
-server to run, which also means no cold start — worth having when the API on
+server to run, which also means no cold start - worth having when the API on
 the free tier already takes ~40s to wake.
 
 Live is manual to match the live API. A frontend that auto-deploys against a
@@ -40,7 +40,7 @@ generic network error.
 `CORS_ORIGIN` is now set explicitly in `render.yaml` for both API services:
 
 - test: the frontend origin **and** `http://localhost:5173` for development
-- live: the frontend origin only — a developer machine must not be able to
+- live: the frontend origin only - a developer machine must not be able to
   drive the production API from a browser session
 
 Not `*`. The browser sends the user's JWT on these requests.
@@ -52,7 +52,7 @@ custom domain is added, `CORS_ORIGIN` must be updated or the app goes dark.**
 
 The app routes with `history.pushState` across `/dashboard`, `/withdraw`,
 `/verification`, `/bank-accounts` and others. Without a rewrite, those paths
-404 on a hard refresh or a shared link — the app only works if the user lands
+404 on a hard refresh or a shared link - the app only works if the user lands
 on `/` first and clicks, which is not how anyone uses a link.
 
 Handled by the `routes` rewrite in `render.yaml` and by `vercel.json`.
@@ -72,8 +72,8 @@ in the emitted bundle.
 ## After deploying, check these
 
 1. `/` loads
-2. **`/dashboard` loads on a hard refresh** — proves the rewrite works
-3. Sign-up completes — proves CORS and the API URL are right
+2. **`/dashboard` loads on a hard refresh** - proves the rewrite works
+3. Sign-up completes - proves CORS and the API URL are right
 4. The network tab shows requests to the API host, not to the frontend host
 
 Step 2 and 3 are the ones that actually fail. A working `/` proves very little.

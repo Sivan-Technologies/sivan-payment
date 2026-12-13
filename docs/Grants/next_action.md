@@ -1,4 +1,4 @@
-# Sivan payment Ai — Grant Preparation Action Tracker (`next_action.md`)
+# Sivan payment Ai - Grant Preparation Action Tracker (`next_action.md`)
 
 This file tracks the status of all preparation steps for grant applications (Google Africa Applied AI Lab, Startup Abuja Agentic AI Challenge, Circle Grants, Agentic AI Foundation).
 
@@ -33,4 +33,4 @@ This file tracks the status of all preparation steps for grant applications (Goo
 
 ---
 
-Last Updated: 2026-08-19 — Status: All Phases & Superteam Earn Grant Packet Completed ✅
+Last Updated: 2026-08-19 - Status: All Phases & Superteam Earn Grant Packet Completed ✅

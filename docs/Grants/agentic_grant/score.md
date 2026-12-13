@@ -1,4 +1,4 @@
-# Sivan Payment AI — Colosseum Crowdedness Score
+# Sivan Payment AI - Colosseum Crowdedness Score
 
 Generated for the Superteam Earn Agentic Engineering Grant packet.
 

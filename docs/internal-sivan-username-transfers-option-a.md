@@ -1,6 +1,6 @@
-# Sivan Username Transfers — Option A Internal Ledger Transfer
+# Sivan Username Transfers - Option A Internal Ledger Transfer
 
-> ## ⚠️ Addendum — 2026-07-29: reassess before building
+> ## ⚠️ Addendum - 2026-07-29: reassess before building
 >
 > Two findings materially change this plan. Read this section before Section 1.
 >
@@ -9,7 +9,7 @@
 > [Bridge Custodial Wallets](https://apidocs.bridge.xyz/platform/wallets/overview)
 > lists as a key feature:
 >
-> > *"Wallet-to-wallet transfers — instantly move funds between Bridge-hosted wallets."*
+> > *"Wallet-to-wallet transfers - instantly move funds between Bridge-hosted wallets."*
 >
 > That is the core primitive this entire document sets out to build. Adopting it
 > would move the atomicity, double-spend and reconciliation burden onto Bridge.
@@ -20,7 +20,7 @@
 > | Double-spend risk | Ours to solve | Bridge's |
 > | Source of truth | Our DB | Bridge |
 > | Custody position | We hold beneficial ownership | Bridge is custodian |
-> | Cost | Free | TBC — ask Bridge |
+> | Cost | Free | TBC - ask Bridge |
 > | Lock-in | Low | Higher |
 >
 > **Action:** confirm with Bridge whether user-to-user transfers between two of
@@ -49,7 +49,7 @@
 >
 > Section 1 of this document describes moving *"beneficial ownership inside
 > Sivan's internal ledger"* while *"total customer liability remains
-> unchanged"* — i.e. Sivan holding balances on behalf of Users. That appears
+> unchanged"* - i.e. Sivan holding balances on behalf of Users. That appears
 > to be exactly what 2.1(m) prohibits.
 >
 > **Do not build Option A until Bridge confirms in writing whether maintaining
@@ -73,11 +73,11 @@
 Document type: Future production implementation plan
 Implementation status: Not implemented yet
 Target product area: Transfer & Pay
-Recommended first version: BLOCKED — Bridge ToS 2.1(m) may prohibit Sivan holding user funds
+Recommended first version: BLOCKED - Bridge ToS 2.1(m) may prohibit Sivan holding user funds
 External blockchain movement: No immediate blockchain movement (Option A)
 Provider execution: Not required for Option A; required if Bridge wallet-to-wallet is adopted
 Blocking prerequisite: durable balance ledger with atomic writes (not yet built)
-Open question: Bridge ToS 2.1(m) — is an internal user balance ledger permitted at all?
+Open question: Bridge ToS 2.1(m) - is an internal user balance ledger permitted at all?
 Last reviewed: 2026-07-29
 ```
 
@@ -371,7 +371,7 @@ If rejected, the hold will be released back to your available balance.
 
 ---
 
-## 8. Data Model — Future Tables
+## 8. Data Model - Future Tables
 
 ### `payments_internal_transfers`
 
@@ -447,7 +447,7 @@ But v1 should start with:
 USDC only
 ```
 
-### Amount precision — corrected 2026-07-29
+### Amount precision - corrected 2026-07-29
 
 Bridge Custodial Wallets express all amounts in **whole U.S. cents (2 decimal
 places)**. If Sivan balances are ever reconciled against Bridge wallet
@@ -462,7 +462,7 @@ provider guarantees rounding drift and permanent phantom reconciliation
 breaks. Storing integer cents (`bigint`) is also acceptable and avoids
 floating-point issues entirely.
 
-Chain/asset availability is also not uniform — **USDT is not available on
+Chain/asset availability is also not uniform - **USDT is not available on
 Base**. See `CHAIN_ASSET_SUPPORT` in
 `src/controls/payment-controls.service.ts`, which enforces Bridge's supported
 matrix at the API boundary.
@@ -552,7 +552,7 @@ Sivan username
 
 ---
 
-## 10. API Design — Future Endpoints
+## 10. API Design - Future Endpoints
 
 ### Recipient lookup
 
@@ -753,7 +753,7 @@ No blockchain tx hash exists.
 
 ### Review-required transfer
 
-Step 1 — Create hold on sender:
+Step 1 - Create hold on sender:
 
 ```txt
 kind: hold
@@ -774,7 +774,7 @@ Transfer status:
 pending_review
 ```
 
-Step 2A — Admin approves:
+Step 2A - Admin approves:
 
 Sender ledger:
 
@@ -804,7 +804,7 @@ Transfer status:
 completed
 ```
 
-Step 2B — Admin rejects:
+Step 2B - Admin rejects:
 
 Sender ledger:
 
@@ -1451,7 +1451,7 @@ COMMIT
 
 ---
 
-## 26. Future Option B — Provider / On-Chain Settlement
+## 26. Future Option B - Provider / On-Chain Settlement
 
 Option B can be added later if required.
 
@@ -1690,7 +1690,7 @@ Before enabling in production:
 
 ## 31. Recommended Rollout Plan
 
-### Phase 0 — Documentation and design
+### Phase 0 - Documentation and design
 
 ```txt
 This document
@@ -1698,7 +1698,7 @@ Architecture review
 Legal/compliance review
 ```
 
-### Phase 1 — Backend foundation
+### Phase 1 - Backend foundation
 
 ```txt
 Internal transfer records
@@ -1709,7 +1709,7 @@ Admin APIs
 Tests
 ```
 
-### Phase 2 — Customer frontend
+### Phase 2 - Customer frontend
 
 ```txt
 Send to Sivan user form
@@ -1718,7 +1718,7 @@ Review/confirm
 History
 ```
 
-### Phase 3 — Admin Hub
+### Phase 3 - Admin Hub
 
 ```txt
 Controls
@@ -1727,7 +1727,7 @@ Review actions
 Audit/evidence view
 ```
 
-### Phase 4 — Controlled beta
+### Phase 4 - Controlled beta
 
 ```txt
 Enable for internal staff only
@@ -1736,7 +1736,7 @@ Manual review threshold low
 Monitor reconciliation daily
 ```
 
-### Phase 5 — Public beta
+### Phase 5 - Public beta
 
 ```txt
 Enable for verified users
@@ -1744,7 +1744,7 @@ Increase limits slowly
 Add support playbooks
 ```
 
-### Phase 6 — Future provider settlement
+### Phase 6 - Future provider settlement
 
 ```txt
 Evaluate Bridge wallet-to-wallet or on-chain settlement

@@ -1,4 +1,4 @@
-# Sivan Technology / Sivan Payment AI — Profile and About Guide
+# Sivan Technology / Sivan Payment AI - Profile and About Guide
 
 Use this document to copy and paste responses into Superteam Earn, Colosseum, Solana Builder profiles, and grant applications.
 

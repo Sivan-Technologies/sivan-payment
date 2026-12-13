@@ -14,7 +14,7 @@ Verified in the code, not assumed:
 
 - `privy-wallet.provider.ts` sets `sponsor: true` on **both** the EVM and Solana
   paths. The user never pays gas; Sivan does.
-- `balance.service.ts` — the entire transfer path — contains **no fee logic at
+- `balance.service.ts` - the entire transfer path - contains **no fee logic at
   all**. Grepped: the word "fee" does not appear in it. The only economic guard
   is `minimumSendAmount`, default 10 USDC.
 - On Solana there is no alternative. Privy's token-gas feature is EVM-only, so
@@ -80,7 +80,7 @@ the transfers most worth having.
 **Fair in the middle.** Everyone from $20 to $200 pays exactly 0.5%. Nobody can
 point at another user paying less for the same thing.
 
-**Gentle at the bottom.** $0.10 on a $10 send is 1% — present, not punitive.
+**Gentle at the bottom.** $0.10 on a $10 send is 1% - present, not punitive.
 
 **Rewards size at the top.** The cap makes Sivan cheaper the more you send.
 
@@ -127,12 +127,12 @@ The fee does not fix Ethereum. It needs its own decision:
 1. **Disable Ethereum for transfers.** Base and Solana serve the same purpose at
    1/300th the cost, and Base is already the default. Cleanest.
 2. **Ethereum-specific cap (~$5).** Honest, but makes a $10 Ethereum transfer
-   absurd — the fee would be half the amount.
+   absurd - the fee would be half the amount.
 3. **Keep absorbing it.** Defensible if volume is negligible, but it must be a
    decision rather than an accident.
 
 **Recommendation: (1), with the door open to (2) later.** This is the real reason
-the config must be per-network — not to vary the fee much, but because one chain
+the config must be per-network - not to vary the fee much, but because one chain
 is structurally unprofitable.
 
 Note `supportedNetworks` already defaults to `['base','solana','ethereum']`, so
@@ -145,7 +145,7 @@ this is a one-value change plus a migration thought for anyone mid-transfer.
 ### Lower the minimum from 10 USDC
 
 The 10 USDC floor exists partly *because* small transfers were pure loss. Once
-priced, that reason weakens. With a $0.10 floor a $5 transfer costs 2% — high but
+priced, that reason weakens. With a $0.10 floor a $5 transfer costs 2% - high but
 honest, and it opens up everyday sends for the WhatsApp user.
 
 Proposed: **5 USDC**. Not lower yet; below that the floor starts to dominate.
@@ -167,7 +167,7 @@ resent fees they do not understand far more than fees they do.
 
 ---
 
-## Mechanics — where the actual risk is
+## Mechanics - where the actual risk is
 
 The fee value is trivial. Fee-on-transfer changes the money math, and that path
 has already produced real bugs (a hold not released on gateway timeout, and a
@@ -194,18 +194,18 @@ The current flow is `hold` → (`debit_transfer` | `hold_release`), with
 The fee needs to be **visible as its own entry**, not folded into the debit, or
 Sivan's revenue is unmeasurable. Options: a new `fee` kind, or a `debit_transfer`
 carrying a separate `feeAmount` field. A new kind is cleaner but touches the
-union and every reducer in `unified-balance.service.ts` — needs care, since the
+union and every reducer in `unified-balance.service.ts` - needs care, since the
 `held`/`available`/`spent` arithmetic there is load-bearing.
 
 ### Everything the fee touches
 
-- `createBalanceTransferSchema` / `requestBalanceTransfer` — compute and record
+- `createBalanceTransferSchema` / `requestBalanceTransfer` - compute and record
 - the hold amount, and the `spendable < amount` check
 - `getSpendable` consumers, so "send max" means max
-- the `hold_release` paths on failure — **the fee must be released too**
-- `TransferConfirm.tsx` — show fee and net before commit
+- the `hold_release` paths on failure - **the fee must be released too**
+- `TransferConfirm.tsx` - show fee and net before commit
 - a quote endpoint, so the frontend does not recompute the rule and drift
-- `admin-fees.service.ts` + `FeesTab.tsx` — make the control real
+- `admin-fees.service.ts` + `FeesTab.tsx` - make the control real
 
 **The rule must live in one place** and be served to the frontend, not
 reimplemented there. Two copies of a pricing rule is how they disagree.
@@ -216,16 +216,16 @@ reimplemented there. Two copies of a pricing rule is how they disagree.
 
 Mutation-tested throughout.
 
-- `test:transfer-fee-policy` — the curve. Floor below $20, cap above $200, exact
+- `test:transfer-fee-policy` - the curve. Floor below $20, cap above $200, exact
   0.5% between, continuity at both boundaries, and the banded-cliff case as a
   regression guard.
-- `test:transfer-fee-ledger` — **the critical suite.** Hold equals amount, fee
+- `test:transfer-fee-ledger` - **the critical suite.** Hold equals amount, fee
   recorded separately, failure releases *both*, and the sum of user balance plus
   Sivan revenue is conserved. Mutation: drop the fee from the release path and
   confirm money goes missing.
-- `test:transfer-fee-e2e` — request → hold → broadcast → confirm, against the
+- `test:transfer-fee-e2e` - request → hold → broadcast → confirm, against the
   mock provider, asserting the recipient receives the net amount.
-- Extend `test:transfer-confirm` — the dialog states fee and net.
+- Extend `test:transfer-confirm` - the dialog states fee and net.
 - Guard that the frontend does not contain a second copy of the fee formula.
 - Guard that no UI string calls it a network or gas fee.
 
@@ -233,9 +233,9 @@ Mutation-tested throughout.
 
 ## Open questions
 
-1. **Fee direction** — deducted (recommended) or on top?
-2. **Ethereum** — disable (recommended), £5 cap, or keep absorbing?
-3. **Minimum** — drop 10 → 5 USDC in the same pass?
-4. **Ledger shape** — new `fee` kind, or a field on `debit_transfer`?
-5. **Rate/floor/cap values** — 0.5% / $0.10 / $1.00 as proposed, or different?
-6. **USDT** — same curve as USDC? Same gas cost, so yes unless you disagree.
+1. **Fee direction** - deducted (recommended) or on top?
+2. **Ethereum** - disable (recommended), £5 cap, or keep absorbing?
+3. **Minimum** - drop 10 → 5 USDC in the same pass?
+4. **Ledger shape** - new `fee` kind, or a field on `debit_transfer`?
+5. **Rate/floor/cap values** - 0.5% / $0.10 / $1.00 as proposed, or different?
+6. **USDT** - same curve as USDC? Same gas cost, so yes unless you disagree.

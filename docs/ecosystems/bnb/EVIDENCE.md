@@ -1,4 +1,4 @@
-# BNB Smart Chain — source evidence
+# BNB Smart Chain - source evidence
 
 Baseline: public `sivan-payment/main`, commit `5d7e521`.
 This is a source inventory, not live verification or a security audit.

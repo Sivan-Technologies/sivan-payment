@@ -1,4 +1,4 @@
-# Sivan payment Ai — Agentic AI Grant Narrative & Infrastructure Thesis
+# Sivan payment Ai - Agentic AI Grant Narrative & Infrastructure Thesis
 
 > Core Strategic Positioning:  
 > Sivan payment Ai is an agentic transaction coordination infrastructure that enables people and AI-powered workflows to create, negotiate, fund, track, and complete service agreements across conversational channels, while maintaining a unified identity and verifiable transaction state.
@@ -23,7 +23,7 @@ Sivan payment Ai solves this problem by providing a programmable, conversational
 - High Friction in Emerging Markets: Cross-border transactions between emerging market businesses (e.g., Africa, LATAM) and global counterparts face high banking friction, slow settlement times, and currency volatility.
 
 ### 2. Market Opportunity
-With grants and accelerators—such as Google Africa's Applied AI Lab, Startup Abuja Agentic AI Innovation Challenge, and the Agentic AI Foundation—actively funding production-ready agentic infrastructure, Sivan payment Ai is uniquely positioned as the financial execution protocol for the agentic economy.
+With grants and accelerators - such as Google Africa's Applied AI Lab, Startup Abuja Agentic AI Innovation Challenge, and the Agentic AI Foundation - actively funding production-ready agentic infrastructure, Sivan payment Ai is uniquely positioned as the financial execution protocol for the agentic economy.
 
 ---
 

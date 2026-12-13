@@ -3,8 +3,8 @@
 # FUTURE_BUILD_GOD_SERVICE_SPLIT.md
 
 Document Type: Future Build Plan (Architectural Refactor)
-Status: QUEUED — Code freeze active on sivan-escrow-agent and sivan-payment backends
-Author: Samson Micheal — Founder, CEO, Technical Founder, Product Engineer
+Status: QUEUED - Code freeze active on sivan-escrow-agent and sivan-payment backends
+Author: Samson Micheal - Founder, CEO, Technical Founder, Product Engineer
 Trigger: Execute when Grant Applications, Demo Video, and Soft Launch are complete
 
 ---
@@ -13,7 +13,7 @@ Trigger: Execute when Grant Applications, Demo Video, and Soft Launch are comple
 
 Three files contain too many responsibilities. When a bug appears, it is unclear which layer owns it.
 When a test is added, it pulls in dependencies from unrelated layers. This will not cause failures
-today — it will cause painful multi-hour debugging sessions once 50+ active agreements are in flight.
+today - it will cause painful multi-hour debugging sessions once 50+ active agreements are in flight.
 
 File                                              Lines  Responsibilities Mixed In
 sivan-escrow-agent/src/services/escrowService.ts  1,920  Lifecycle, payment polling, notification dispatch, R2 media, participant identity, deal cards, compliance, delivery proof validation
@@ -22,7 +22,7 @@ sivan-escrow-agent/src/services/escrowStore.ts    3,083  Schema, SQLite driver, 
 
 ---
 
-## Part 1 — sivan-escrow-agent: escrowService.ts Split Plan
+## Part 1 - sivan-escrow-agent: escrowService.ts Split Plan
 
 ### 1.1 Responsibility Map (with exact line ranges)
 
@@ -61,7 +61,7 @@ The split must be zero-logic-change. The only changes allowed are:
 3. Update import paths.
 4. escrowService.ts becomes a thin re-export barrel:
 
-// escrowService.ts — public API barrel (re-exports only)
+// escrowService.ts - public API barrel (re-exports only)
 export * from './notificationDispatcher';
 export * from './notificationOrchestrator';
 export * from './messageFormatter';
@@ -86,22 +86,22 @@ and delete localResolveR2MediaUrls. This is the only cross-file fix in the entir
 
 ### 1.5 Execution Order (one file at a time, run tests after each)
 
-1. Create escrowUtils.ts — zero dependencies, safe first step.
-2. Create messageFormatter.ts — pure string functions, zero async.
-3. Create mediaResolver.ts — fix disputeAnalyst.ts duplication here.
-4. Create participantIdentity.ts — depends on escrowStore only.
-5. Create dealCardBuilder.ts — depends on participantIdentity + paymentService.
-6. Create notificationDispatcher.ts — depends on notificationService + opsStore.
-7. Create notificationOrchestrator.ts — depends on notificationDispatcher + dealCardBuilder.
-8. Create paymentLifecycleRefresh.ts — depends on notificationOrchestrator + paymentService.
-9. Create escrowDetailBuilder.ts — depends on paymentLifecycleRefresh + participantIdentity.
-10. Create evidenceHandler.ts — depends on escrowStore + opsStore + storageService.
+1. Create escrowUtils.ts - zero dependencies, safe first step.
+2. Create messageFormatter.ts - pure string functions, zero async.
+3. Create mediaResolver.ts - fix disputeAnalyst.ts duplication here.
+4. Create participantIdentity.ts - depends on escrowStore only.
+5. Create dealCardBuilder.ts - depends on participantIdentity + paymentService.
+6. Create notificationDispatcher.ts - depends on notificationService + opsStore.
+7. Create notificationOrchestrator.ts - depends on notificationDispatcher + dealCardBuilder.
+8. Create paymentLifecycleRefresh.ts - depends on notificationOrchestrator + paymentService.
+9. Create escrowDetailBuilder.ts - depends on paymentLifecycleRefresh + participantIdentity.
+10. Create evidenceHandler.ts - depends on escrowStore + opsStore + storageService.
 11. Update escrowService.ts to re-export barrel.
-12. Run full test suite (npm test) — all 36 test files must pass without any changes to test files.
+12. Run full test suite (npm test) - all 36 test files must pass without any changes to test files.
 
 ---
 
-## Part 2 — sivan-payment: agreement.service.ts Split Plan
+## Part 2 - sivan-payment: agreement.service.ts Split Plan
 
 ### 2.1 Responsibility Map
 
@@ -142,7 +142,7 @@ Update agreement.service.ts to barrel.
 
 ---
 
-## Part 3 — escrowStore.ts Driver Extraction Plan
+## Part 3 - escrowStore.ts Driver Extraction Plan
 
 ### 3.1 Target Structure
 
@@ -166,7 +166,7 @@ Any test that passes only on SQLite is a hidden production bug.
 
 ---
 
-## Part 4 — Estimated Effort
+## Part 4 - Estimated Effort
 
 Task                                    Effort
 escrowService.ts split (11 modules)     4–6 hours
@@ -179,4 +179,4 @@ Total: approximately 2 focused working days.
 
 Note: The splits are purely mechanical moves. No logic changes, no new features.
 The main risk is a missed import path. Running npm test after each module extraction
-catches import errors immediately. Do not batch multiple modules — do one at a time.
+catches import errors immediately. Do not batch multiple modules - do one at a time.

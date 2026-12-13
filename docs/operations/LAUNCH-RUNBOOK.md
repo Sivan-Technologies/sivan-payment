@@ -16,7 +16,7 @@ What is genuinely proven end to end:
 - Onboarding, both verification paths, 68 assertions over real HTTP
 - The NGN off-ramp up to and including webhook settlement
 - Limits, locks, cross-user isolation, the kill switch
-- The production Privy signer — it signs (200), the old test key is refused (401)
+- The production Privy signer - it signs (200), the old test key is refused (401)
 
 What is **not** proven:
 
@@ -30,7 +30,7 @@ Those two are the launch risk. Everything else is managed.
 
 ---
 
-## 1. Before launch — blocking
+## 1. Before launch - blocking
 
 ### 1.1 Cut over the Privy signer
 
@@ -56,7 +56,7 @@ The only thing that proves settlement. Needs:
 - a `breet_sk_live_` key (the current key is `breet_sk_test_`)
 - `BREET_ENV=production`
 - USDC on Base mainnet in the ops wallet
-- gas — the wallet holds **0 ETH on mainnet**, and Privy sponsorship is
+- gas - the wallet holds **0 ETH on mainnet**, and Privy sponsorship is
   configured for Base **Sepolia** only
 
 Send the documented minimum ($15) plus margin. Below the minimum Breet
@@ -70,19 +70,19 @@ hit real settlement.
 ### 1.3 Deploy api-live for the CORS fix
 
 `app.sivantech.online` was missing from the live allow-list. CORS fails in the
-browser — the API logs nothing and the app silently does not work.
+browser - the API logs nothing and the app silently does not work.
 
 Verify: `npm run ops:readiness-check` → the CORS check goes green.
 
 ### 1.4 Rotate credentials
 
 The Breet secret is in a chat transcript. Rotate it, the admin API key, and
-the JWT secret. Leave the **test** Privy quorum alone — 33 wallets still
+the JWT secret. Leave the **test** Privy quorum alone - 33 wallets still
 reference it and the e2e suite signs with it.
 
 ---
 
-## 2. Monitoring — wire these before you sleep
+## 2. Monitoring - wire these before you sleep
 
 ### 2.1 The endpoint
 
@@ -123,7 +123,7 @@ Alert to a phone, not email. A payout stuck at 3am is still stuck at 9am.
 ### 2.3 Sentry
 
 `SENTRY_DSN` is already wired (`src/monitoring/sentry.ts`) and is `sync: false`
-in render.yaml — set it in the dashboard. Two rules:
+in render.yaml - set it in the dashboard. Two rules:
 
 - any error in `production` in 5 minutes → notify
 - webhook 4xx/5xx spike → notify
@@ -159,7 +159,7 @@ PUT /api/admin/system/status  { "mode": "paused", "message": "..." }
 ```
 
 Stops new orders, payout-account creation, KYC links and withdrawals. Does
-**not** stop quoting (deliberate — seeing a rate moves no money) and does not
+**not** stop quoting (deliberate - seeing a rate moves no money) and does not
 stop webhooks (in-flight money must still settle).
 
 **VERIFIED**: the NGN rails were missing from this list until today. Pausing
@@ -170,7 +170,7 @@ stopped Bridge and left naira payouts running. Fixed and mutation-tested.
 1. `/health/operational` → `transfers_stuck_in_flight` gives the count
 2. `GET /api/admin/ngn/webhooks` → did the provider deliver?
 3. If no delivery: check the webhook URL and secret at Breet
-4. If delivered but not applied: that is a bug — capture the payload
+4. If delivered but not applied: that is a bug - capture the payload
 
 ### A deposit was flagged
 
@@ -180,7 +180,7 @@ minimum in metadata.
 
 ### Naira did not arrive but the transfer says completed
 
-Sivan believed Breet. Pull the Breet transaction by id and compare — the
+Sivan believed Breet. Pull the Breet transaction by id and compare - the
 webhook handler stores `settledFiatAmount` from Breet's own record for exactly
 this comparison.
 
@@ -193,7 +193,7 @@ this comparison.
   round each time.
 - Finish the AWS move. Render free tier cold-starts; the gateway returned
   `UPSTREAM_UNAVAILABLE` twice today purely from that. **Carry the
-  `sync: false` env vars manually — they do not migrate.** Make sure the AWS
+  `sync: false` env vars manually - they do not migrate.** Make sure the AWS
   pipeline runs `npm run db:migrate` or migration 037 will not exist and
   payout-account writes will throw.
 - Integrate a NIN/BVN provider. `identitySource: 'sivan'` is built and tested

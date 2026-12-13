@@ -1,7 +1,7 @@
 # Celo evidence index
 
 Reviewed: 13 December 2026. Source: public README at `2e54fbc`.
-These are already-published, repository-recorded mainnet references—not receipts
+These are already-published, repository-recorded mainnet references - not receipts
 newly verified in this documentation review.
 
 | Recorded purpose | Link | Boundary |

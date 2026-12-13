@@ -1,8 +1,8 @@
 # ⭕ Circle Developer & USDC Ecosystem Grant Application
-**Project Name:** Sivan AI — Universal USDC Global Settlement & Remittance Hub  
-**Target Grant Amount:** $10,000 USDC (Non-Dilutive Grant)  
-**Date:** 2026-07-26  
-**Applicant:** Sivan Team (Samswitchy / Antigravity)  
+**Project Name:** Sivan AI - Universal USDC Global Settlement & Remittance Hub
+**Target Grant Amount:** $10,000 USDC (Non-Dilutive Grant)
+**Date:** 2026-07-26
+**Applicant:** Sivan Team (Samswitchy / Antigravity)
 
 ---
 
@@ -24,10 +24,10 @@ Circle's USDC is the core engine of the Sivan ecosystem:
 1. **Primary Settlement Unit**: All internal transactions, supplier holds, and cross-border bank payouts settle using **USDC**.
 2. **Zero-Fee Peer-to-Peer**: Users can send USDC instantly to any `@username` on Sivan's internal ledger with 0 gas friction.
 3. **Multi-Bank Fiat Off-Ramp**: USDC is seamlessly converted and delivered to bank accounts in:
-   - 🟢 **USD** (Wire & ACH) — Active
-   - 🟢 **EUR** (SEPA) — Active
-   - 🟢 **GBP** (Faster Payments) — Active
-   - ⏳ **NGN** (Nigerian Naira) — Provider onboarding in progress
+   - 🟢 **USD** (Wire & ACH) - Active
+   - 🟢 **EUR** (SEPA) - Active
+   - 🟢 **GBP** (Faster Payments) - Active
+   - ⏳ **NGN** (Nigerian Naira) - Provider onboarding in progress
 4. **Multi-Chain USDC Flexibility**: Built to support USDC across fast, low-fee chains (Base, Solana, Avalanche C-Chain, Polygon, Arbitrum, Ethereum).
 
 ---

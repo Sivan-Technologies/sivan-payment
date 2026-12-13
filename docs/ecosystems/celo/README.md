@@ -33,3 +33,24 @@ Shared infrastructure costs must not also be billed to a Starknet grant.
 The [historical submission](https://github.com/Sivan-Technologies/sivan-payment/blob/2e54fbc7468d3ff2f215d83df8ed1d7d5c901e84/README.md)
 preserves the full hackathon narrative. The evidence index avoids repeating
 participant contact details and internal payment references.
+
+## Architectural flow
+
+Solid arrows show inspected source routing, not verified live success. Dotted
+arrows mark surrounding confirmation or integration boundaries requiring evidence.
+
+```mermaid
+flowchart TD
+  A["Celo wallet transfer"] --> B["CeloAdapter: resolve fee currency"]
+  B --> C["Selected provider signing and submission"]
+  C --> D["Hash or provider identifier"]
+  Q["Separate cashout request with provider quote and funding hash"] --> R["Agent gate and Celo receipt checks"]
+  R --> P["Provider redemption request"]
+  P -.-> S["Confirm bank outcome separately"]
+  D -.-> T["Confirm wallet transfer outcome"]
+```
+
+Wallet transfers and bank cashout are separate entry points. See the [cashout routes](../../../src/offramp/api/celo-cashout.routes.ts) and [Celo adapter](../../../src/wallets/celo/CeloAdapter.ts). A successful chain receipt or accepted redemption request alone is not bank settlement.
+
+[Shared payment lifecycle](../../architecture/PAYMENT-LIFECYCLE.md) ·
+[Cross-chain boundaries](../../architecture/CROSS-CHAIN-FLOW.md)

@@ -10,7 +10,7 @@ browser  ->  api.sivantech.online/api/payment/*          ->  sivan-payments-api-
 
 ## Why these are in the repo
 
-They were not. They lived only in `/home/user` on a sandbox — untracked by any
+They were not. They lived only in `/home/user` on a sandbox - untracked by any
 repo, reviewed by nobody, and gone the moment that machine was wiped. That is a
 poor place for the component every request passes through.
 
@@ -21,7 +21,7 @@ possible; before this there was nothing to diff against.
 ## ⚠️ These files are NOT proof of what is deployed
 
 Nothing here is generated from Cloudflare. They are local copies that were
-*intended* to be deployed, and they have drifted before — an earlier note in
+*intended* to be deployed, and they have drifted before - an earlier note in
 this repo records both worker files carrying a CORS fix that was never live,
 verified by curling the gateway and getting no `Access-Control-Allow-Origin`
 back for the Render origin.
@@ -39,7 +39,7 @@ back for the Render origin.
 
 Three files for two workers is itself a smell. `-DEPLOY` and `-FIXED` are two
 generations of the same test worker, and the naming does not say which is
-authoritative — only the dated comments inside do. Worth collapsing to one file
+authoritative - only the dated comments inside do. Worth collapsing to one file
 per environment once someone can confirm what is actually running.
 
 ## The 12-second timeout, and why it was left alone
@@ -58,7 +58,7 @@ POST /api/ngn/offramp/orders 503 (Service Unavailable)
 
 The order had in fact been created. `acceptNgnQuote` was awaiting an on-chain
 sweep inside the HTTP handler, the response exceeded 12s, and the worker hung
-up — so the user was shown a failure for something that had succeeded.
+up - so the user was shown a failure for something that had succeeded.
 
 **The worker was not changed, and should not have been.** Its behaviour was
 correct on both counts:
@@ -67,15 +67,15 @@ correct on both counts:
   belong in a request; raising the ceiling would have hidden the fault and made
   the user watch a spinner for 30s instead.
 - Refusing to retry a POST is right. A retry could have created a second order,
-  and the message it returns — "check whether it took effect before trying
-  again" — was the most useful thing on the screen.
+  and the message it returns - "check whether it took effect before trying
+  again" - was the most useful thing on the screen.
 
 The fix went in the backend (`54a4ba3`): the sweep is now scheduled after the
 response, which returns in ~5ms.
 
 ## Deploying
 
-Manual, through the Cloudflare dashboard — there is no wrangler config here and
+Manual, through the Cloudflare dashboard - there is no wrangler config here and
 no CI step that publishes these. After deploying, verify against the live
 gateway rather than trusting the paste:
 

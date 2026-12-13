@@ -1,4 +1,4 @@
-# `src/kyc` — KYC verification
+# `src/kyc` - KYC verification
 
 Working folder for KYC verification. Empty by design right now: this file exists
 so git tracks the structure, and so the next person starts from what is actually
@@ -66,7 +66,7 @@ is worse than the current spread, because then neither is authoritative.
    from `mock-bridge.provider.ts`, so no end user has a real Bridge customer, and
    `Receive` 404s for all of them. No real user has ever completed KYC.
 
-2. **Two vocabularies for success** (`active` vs `approved`) — see above.
+2. **Two vocabularies for success** (`active` vs `approved`) - see above.
 
 3. **Sandbox approval simulation is a route.** `POST .../sandbox/simulate-kyc-approval`
    must be provably unreachable in production. Worth an explicit test, not just
@@ -74,4 +74,4 @@ is worse than the current spread, because then neither is authoritative.
 
 ## Verified 2026-07-31
 
-Against `8e4fad8`. Structure only — no logic has been written yet.
+Against `8e4fad8`. Structure only - no logic has been written yet.

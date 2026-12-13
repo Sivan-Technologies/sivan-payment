@@ -20,7 +20,7 @@ Reverse DNS settles it:
 ```
 
 That is a **bare EC2 instance**. ACM certificates can only be attached to an
-ALB, CloudFront or API Gateway — they **cannot be installed on EC2**. The
+ALB, CloudFront or API Gateway - they **cannot be installed on EC2**. The
 private key never leaves AWS, which is the whole point of ACM and the reason it
 is useless here.
 
@@ -40,7 +40,7 @@ SSL alert number 80   (tlsv1 alert internal error)
 ```
 
 Identical result **with and without SNI**. Something is listening on :443 and
-has **no certificate loaded at all** — not expired, not mismatched, absent. A
+has **no certificate loaded at all** - not expired, not mismatched, absent. A
 web server is configured for TLS and pointed at a certificate file that is not
 there.
 
@@ -53,12 +53,12 @@ Supporting evidence, all measured:
 | `:8080`, `:3000` | TCP opens, then hangs | **the AI app may also be down** |
 | `api.sivantech.online` | valid Google Trust cert | DNS and the domain are fine |
 
-Two separate problems may be stacked here. Fix the app first — a perfect
+Two separate problems may be stacked here. Fix the app first - a perfect
 certificate in front of a dead process still returns 502.
 
 ---
 
-## Step 1 — is the AI app even running?
+## Step 1 - is the AI app even running?
 
 SSH to the box, then:
 
@@ -75,7 +75,7 @@ returning JSON before touching TLS.
 
 ---
 
-## Step 2 — find the broken certificate path
+## Step 2 - find the broken certificate path
 
 ```bash
 sudo nginx -t
@@ -91,10 +91,10 @@ sudo journalctl -u caddy -n 50 --no-pager
 
 ---
 
-## Step 3 — issue a real certificate
+## Step 3 - issue a real certificate
 
 Let's Encrypt, on the instance. Both prerequisites are already satisfied:
-DNS points at the box, and **port 80 is open** — which is how HTTP-01
+DNS points at the box, and **port 80 is open** - which is how HTTP-01
 validation works, so do not close it.
 
 **nginx:**
@@ -117,7 +117,7 @@ installs a renewal timer.
 
 ---
 
-## Step 4 — verify from outside the box
+## Step 4 - verify from outside the box
 
 Do not trust a local curl; the failure was always visible only from outside.
 
@@ -129,7 +129,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://ai.sivantech.online/health
 Expect a subject of `CN=ai.sivantech.online`, an issuer of Let's Encrypt, and
 `200`.
 
-The gateway will **not** go green yet, and that is expected — the test worker
+The gateway will **not** go green yet, and that is expected - the test worker
 still probes the suspended Render host, not AWS. See the next section; that is
 a second, separate edit.
 
@@ -139,12 +139,12 @@ Once both are done:
 curl -s https://test-sivan.sivantech.online/health/deep
 ```
 
-`sivanAi` should move from `degraded` to `ok`. Read it twice — the probe flaps
+`sivanAi` should move from `degraded` to `ok`. Read it twice - the probe flaps
 (see "Reading the gateway honestly" below).
 
 ---
 
-## The test gateway still points at Render — this needs one edit
+## The test gateway still points at Render - this needs one edit
 
 Checked, rather than assumed, and the two workers disagree:
 
@@ -154,7 +154,7 @@ cloudflare-worker-test-DEPLOY.js:35  TEST_SIVAN_AI = "https://sivan-ai.onrender.
 ```
 
 `-DEPLOY.js` is the file actually running on the test gateway (proven by its
-`/health/deep` vocabulary — `ok` / `degraded`, which only that file emits). It
+`/health/deep` vocabulary - `ok` / `degraded`, which only that file emits). It
 points at a Render service that is **suspended**:
 
 ```
@@ -174,7 +174,7 @@ Cloudflare dashboard (there is no `wrangler.toml`; see `docs/DEPLOY-WORKERS.md`)
 const TEST_SIVAN_AI = "https://ai.sivantech.online";
 ```
 
-Live needs no change — `-FIXED.js` already points at AWS. But note `-FIXED.js`
+Live needs no change - `-FIXED.js` already points at AWS. But note `-FIXED.js`
 is an **undeployed rewrite** of the live worker; do not deploy it during launch
 week to "fix" this. It is unrelated and untested.
 
@@ -228,7 +228,7 @@ the next occurrence is noticed by a monitor rather than by a user.
 
 ## Rollback
 
-There is none, by choice — the Render fallback (`sivan-ai.onrender.com`) is
+There is none, by choice - the Render fallback (`sivan-ai.onrender.com`) is
 suspended (`x-render-routing: suspend-by-user`) and the decision has been made
 to leave Render. So this is the only path, and the money paths are unaffected:
 payments, withdrawals and transfers do not touch the AI service. It is one

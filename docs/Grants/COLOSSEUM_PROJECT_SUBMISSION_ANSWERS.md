@@ -31,7 +31,7 @@ We built Sivan Payment AI to solve two converging problems:
 
 1. Emerging Market Payment Friction: In Africa, over 80% of informal digital commerce occurs in chat apps where trust deficits, payment delays, fake bank alerts, and missing records cause massive friction. Traditional banking wires take days and charge heavy fees. Sivan Payment AI turns casual conversations into legally clear, verifiable Service Agreements backed by instant USDC settlement on Solana.
 
-2. The Rise of Autonomous Agentic Commerce: AI agents are shifting from text generation to commercial execution—hiring developers, procuring compute, and contracting with other agents. Existing payment gateways require manual web forms designed solely for humans. Agents need a native protocol to structure commitments and verify delivery.
+2. The Rise of Autonomous Agentic Commerce: AI agents are shifting from text generation to commercial execution - hiring developers, procuring compute, and contracting with other agents. Existing payment gateways require manual web forms designed solely for humans. Agents need a native protocol to structure commitments and verify delivery.
 
 Why now: Solana sub-second finality and negligible fees, combined with breakthroughs in conversational AI, make instant agentic settlement feasible at global scale today.
 
@@ -51,7 +51,7 @@ AI Platforms / Agents (or Fintech / Payments)
 
 ## Field 6: Is your project a mobile-focused dApp?
 
-Yes (Check the box — Telegram and WhatsApp conversational commerce are 100% mobile-first experiences).
+Yes (Check the box - Telegram and WhatsApp conversational commerce are 100% mobile-first experiences).
 
 ---
 

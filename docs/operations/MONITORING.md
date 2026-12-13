@@ -18,7 +18,7 @@ alerting.
 
 ### Signals
 
-Each is tested by *causing* the condition — 32 assertions in
+Each is tested by *causing* the condition - 32 assertions in
 `npm run test:operational-health`.
 
 | Signal | Fires when | Severity |
@@ -61,7 +61,7 @@ Details: `WATCHDOG-SETUP.md`.
 **A correction to earlier advice:** I previously suggested UptimeRobot at a
 1-minute interval. That was wrong. Their free tier is **5-minute** checks, has
 **no SMS**, and since October 2024 is restricted to **personal,
-non-commercial** use — which a payments company is not. 1-minute plus SMS is
+non-commercial** use - which a payments company is not. 1-minute plus SMS is
 roughly $7–10/month.
 
 ### Also add: one external dead-man's switch

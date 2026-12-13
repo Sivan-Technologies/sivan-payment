@@ -18,14 +18,14 @@ live test gateway  ->  "escrow":"degraded"      <- only -DEPLOY.js emits "degrad
 ```
 
 So `-DEPLOY.js` is the variant currently running on test. `-FIXED.js` is a
-newer rewrite (real primary/fallback pairs) that has never been deployed —
+newer rewrite (real primary/fallback pairs) that has never been deployed -
 shipping it now would be an architecture change on launch week, not a
 one-line host swap. I updated the AI host in it too, so it stays correct
 whenever you do adopt it, but **do not deploy it today**.
 
 ---
 
-## Option A — Cloudflare dashboard (no tooling, ~2 minutes each)
+## Option A - Cloudflare dashboard (no tooling, ~2 minutes each)
 
 1. <https://dash.cloudflare.com> → **Workers & Pages**
 2. Open the existing Worker bound to `api.sivantech.online/*`
@@ -39,7 +39,7 @@ Paste the entire file including the comment header. Nothing needs editing.
 
 ---
 
-## Option B — wrangler CLI
+## Option B - wrangler CLI
 
 Not installed in this sandbox and there is no `wrangler.toml`, so this needs
 setting up once on your machine:

@@ -1,8 +1,8 @@
-# Sivan — multichain payment infrastructure
+# Sivan - multichain payment infrastructure
 
 Sivan connects stablecoin payment workflows, developer and agent interfaces,
 and local payment services. This public repository contains earlier platform
-implementation and selected engineering examples—not a complete mirror of the
+implementation and selected engineering examples - not a complete mirror of the
 private production infrastructure. Capabilities differ by ecosystem.
 
 [Website](https://sivantech.online) · [Product](https://app.sivantech.online) ·
@@ -70,3 +70,22 @@ No corresponding root license file was found in the inspected publication.
 Owner review remains required. This reorganization grants no new license and
 does not claim to revoke prior rights. Do not infer that private infrastructure
 is covered by public repository statements.
+
+## Architecture at a glance
+
+Conceptual product layout. Individual channel and network journeys have different
+implementation status; this is not a claim of end-to-end parity.
+
+```mermaid
+flowchart LR
+  A["Frontend, WhatsApp, Telegram and developer or agent API"] --> B["Authentication and authorization boundary"]
+  B --> C["Payment orchestration"]
+  C --> D["Network adapters and selected providers"]
+  D -.-> E["Confirmation and reconciliation"]
+  E -.-> F["Ledger, status and receipts"]
+```
+
+Dotted arrows require route-specific settlement and recovery verification.
+See the [payment lifecycle](docs/architecture/PAYMENT-LIFECYCLE.md),
+[shared EVM adapter](docs/architecture/EVM-ADAPTER-FLOW.md) and
+[cross-chain model](docs/architecture/CROSS-CHAIN-FLOW.md).

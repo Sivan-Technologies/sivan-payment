@@ -222,7 +222,7 @@ Objective: Verify natural language delivery timeline extraction, dynamic countdo
   - When 6 to 24 hours remaining: "⚠️ 18h remaining" (Amber badge #FFB700)
   - When < 1 hour remaining: "⚠️ Delivery due in 45 minutes" (Amber/Red badge)
   - When overdue: "🔴 Overdue by 2 hours" (Urgent Red badge #FF4141)
-  - When delivered: "✅ Delivered — awaiting release" (Muted badge)
+  - When delivered: "✅ Delivered - awaiting release" (Muted badge)
   - When released: "✅ Released" (Muted badge)
 - Expected Result: Countdown badge adapts in real time with correct Obsidian Cyan color tokens.
 

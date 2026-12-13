@@ -1,6 +1,6 @@
 > Historical documentation: retained for reference, not a current production runbook or readiness certification. Public-content review remains outstanding.
 
-# Spec — sell from Sivan balance, and expire open off-ramp orders
+# Spec - sell from Sivan balance, and expire open off-ramp orders
 
 Two changes, written to be executable the moment a first real settlement is
 proven. Both came from the product's own questions; both are genuine gaps I
@@ -14,7 +14,7 @@ verified rather than assumed.
 
 **No naira has ever reached a bank account. On any environment. Not once.**
 
-Everything else in this repository is tested to an unusual standard — 429
+Everything else in this repository is tested to an unusual standard - 429
 backend assertions, 77 browser assertions, mutation tests on every guard, zero
 criticals on production health. That work is real. It also all stops one step
 short of the only thing the product exists to do.
@@ -25,7 +25,7 @@ The evidence, checked rather than remembered:
 |---|---|
 | NGN transfers on production | **0** |
 | Ever settled, any environment | **0** |
-| Provider webhooks on production | 1 — and it is a PajRamp artifact from 1 Aug, not a Breet settlement |
+| Provider webhooks on production | 1 - and it is a PajRamp artifact from 1 Aug, not a Breet settlement |
 | Transfers on test | 14, all `awaiting_crypto_deposit`, none ever funded |
 
 So the entire back half of the pipeline is unproven: crypto lands at Breet →
@@ -37,13 +37,13 @@ run.**
 
 It is not the largest task. It is the one that can invalidate the others.
 
-Both parts of this spec attach to that pipeline — Part A funds it
+Both parts of this spec attach to that pipeline - Part A funds it
 automatically, Part B decides when it has given up waiting. Writing either
 against a pipeline that has never completed means inventing its failure modes.
 A single real settlement tells us how long Breet takes to detect a deposit,
 whether `trade.pending` really precedes `trade.completed`, and what the webhook
 body actually contains. **That evidence should set the TTL and shape the
-funding flow — not a number I picked in the abstract.**
+funding flow - not a number I picked in the abstract.**
 
 The same applies beyond this spec. Credential rotation, the AWS migration and
 the remaining polish are all deferrable. This is not, because it is the only
@@ -53,7 +53,7 @@ open item that could reveal the product does not work.
 
 | | |
 |---|---|
-| Funded wallet | `0x6d7D2Eb4667395437739634D3382A90Fff238295` — **59.59 USDC** on Base Sepolia |
+| Funded wallet | `0x6d7D2Eb4667395437739634D3382A90Fff238295` - **59.59 USDC** on Base Sepolia |
 | Above Breet's floor | yes, $50 minimum cleared; the API now accepts the order |
 | Sivan can sign for it | verified, `personal_sign` → HTTP 200 |
 | Gas | sponsored, proven on-chain with **0 ETH** in the wallet |
@@ -63,14 +63,14 @@ open item that could reveal the product does not work.
 
 1. **Breet webhook URL** set to `https://test-sivan.sivantech.online/api/payment/api/webhooks/breet`
 2. **`BREET_WEBHOOK_SECRET`** on api-test matching Breet's dashboard value
-   byte-for-byte. The handler fails closed — a mismatch means every webhook
+   byte-for-byte. The handler fails closed - a mismatch means every webhook
    403s and the settlement silently never completes.
 
 Two configuration steps. Then the run takes minutes.
 
 ### One related unknown, same theme
 
-Production reports `ngn_provider: breet, with credentials` — but that check
+Production reports `ngn_provider: breet, with credentials` - but that check
 only confirms the env vars are **non-empty**. It never calls Breet. A sandbox
 key sitting on production would 401 on every bank lookup and the signal would
 still read `ok`. One command settles it, with the live admin key:
@@ -85,7 +85,7 @@ can verify a bank account on production.
 
 ---
 
-## Part A — auto-detect balance, fall back to a deposit address
+## Part A - auto-detect balance, fall back to a deposit address
 
 ### The behaviour asked for
 
@@ -138,7 +138,7 @@ user has < amount
 ```
 
 One tap, but a deliberate one. The deposit address must remain reachable in
-BOTH cases — a user may hold a balance and still prefer to send from Binance,
+BOTH cases - a user may hold a balance and still prefer to send from Binance,
 and taking that choice away is a regression for them.
 
 ### Endpoint
@@ -157,7 +157,7 @@ Server-side, in order:
    send succeeds but the HTTP response is lost, a retry must not send twice.
    Key on `transferId`, not on a request id the client controls.
 3. Re-read `depositAddress` from the transfer **server-side**. Never accept a
-   destination from the client — a client-supplied address here is a
+   destination from the client - a client-supplied address here is a
    drain-the-wallet bug.
 4. Delegate to the existing `requestBalanceTransfer` path with that
    destination, so every guard above is inherited rather than reimplemented.
@@ -170,7 +170,7 @@ which of these they are in:
 
 | state | user sees |
 |---|---|
-| insufficient balance | "You have X, this needs Y" — and the deposit address, so they are not stuck |
+| insufficient balance | "You have X, this needs Y" - and the deposit address, so they are not stuck |
 | send fails before broadcast | hold released, balance restored, "nothing was sent" |
 | broadcast succeeds, Breet has not credited yet | "Sent. Waiting for Breet to confirm" + tx hash |
 | broadcast succeeds, Breet never credits | reconciliation finding + support path. **Never** silently settled |
@@ -190,7 +190,7 @@ Estimated: **~1 day** with the tests. Do not do the happy path alone.
 
 ---
 
-## Part B — expire open off-ramp orders
+## Part B - expire open off-ramp orders
 
 ### The behaviour asked for
 
@@ -199,7 +199,7 @@ Estimated: **~1 day** with the tests. Do not do the happy path alone.
 
 Correct, and this gap is real. What exists today:
 
-**The QUOTE expires — 10 minutes, and it IS enforced:**
+**The QUOTE expires - 10 minutes, and it IS enforced:**
 
 ```js
 // ngn-quotes.service.ts
@@ -210,7 +210,7 @@ if (quote.expiresAt <= nowIso()) throw badRequest('NGN quote has expired.');
 ```
 
 **The TRANSFER does not expire.** Once accepted, a transfer sits at
-`awaiting_crypto_deposit` forever. There is no sweeper, no cron, no TTL — I
+`awaiting_crypto_deposit` forever. There is no sweeper, no cron, no TTL - I
 checked for `setInterval`, `cron` and `sweep` across the NGN module and found
 nothing.
 
@@ -229,7 +229,7 @@ is wrong, and the user has a screenshot.
 
 **The address is reusable.** Breet's docs are explicit: sell addresses are
 permanent and reusable, and a later deposit to the same address is a genuinely
-new transaction. So a stale order does not merely go quiet — it can be funded
+new transaction. So a stale order does not merely go quiet - it can be funded
 long after everyone forgot about it.
 
 **It poisons monitoring.** Abandoned orders and genuinely stuck ones look
@@ -258,7 +258,7 @@ awaiting_crypto_deposit  +  no deposit within TTL  ->  expired
 
 - Before expiry: "This address is valid for another 23 hours."
 - After: "This sell expired because we did not receive your crypto. Nothing was
-  charged. Start a new sell to get today's rate." — plus the address still
+  charged. Start a new sell to get today's rate." - plus the address still
   visible with a warning, in case they already sent.
 
 ### Implementation
@@ -267,7 +267,7 @@ Not a background worker. A sweeper needs a scheduler, a lock and its own
 failure mode. Instead:
 
 1. Add `expiresAt` to the transfer record when the order is created.
-2. **Derive** the expired state on read — `listNgnTransfers`, the summary, and
+2. **Derive** the expired state on read - `listNgnTransfers`, the summary, and
    the admin queue treat `awaiting_crypto_deposit` past `expiresAt` as expired.
    No job, nothing to run, no clock skew between instances.
 3. Exclude expired transfers from `transfers_stuck_in_flight`, so the watchdog
@@ -295,7 +295,7 @@ account, on any environment.** Both changes attach to the settlement pipeline:
 A funds it automatically, B decides when it has given up waiting.
 
 Building either against an unproven pipeline means guessing at the failure
-modes. One real settlement tells us what the states actually look like — how
+modes. One real settlement tells us what the states actually look like - how
 long Breet takes to detect a deposit, what the webhook sequence really is,
 whether `trade.pending` arrives before `trade.completed`. That evidence should
 shape the TTL and the funding flow, not the other way round.

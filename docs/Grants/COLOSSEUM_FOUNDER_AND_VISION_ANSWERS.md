@@ -1,4 +1,4 @@
-# Colosseum Accelerator Application — Founder Background & Vision Answers
+# Colosseum Accelerator Application - Founder Background & Vision Answers
 
 Use these copy-paste responses to complete the founder and vision questions on Colosseum Arena.
 
@@ -12,7 +12,7 @@ I have spent years engineering full-stack financial systems, high-concurrency ba
 
 2. Distributed Systems and State Machines: Designed low-latency Node.js, Fastify, and TypeScript microservices handling real-time event streaming, atomic database state transitions, and custom NLP parsers for conversational messaging apps.
 
-3. Emerging Market Experience: Living and building in Nigeria provided firsthand exposure to the severe payment friction African creators and SMEs face daily—cross-border wire delays, bank app downtime, and lack of trust in informal chat commerce.
+3. Emerging Market Experience: Living and building in Nigeria provided firsthand exposure to the severe payment friction African creators and SMEs face daily - cross-border wire delays, bank app downtime, and lack of trust in informal chat commerce.
 
 This background directly informed the design of Sivan Payment AI to combine messaging UX, Solana speed, and deterministic state safety.
 
@@ -38,7 +38,7 @@ Engineered high-throughput decentralized mobile and backend infrastructure (incl
 
 ---
 
-## Field 5: YOU COULD BE WORKING ON ANYTHING RIGHT NOW — WHY CHOOSE THIS?
+## Field 5: YOU COULD BE WORKING ON ANYTHING RIGHT NOW - WHY CHOOSE THIS?
 
 We chose this because we are at a rare inflection point where two massive technological shifts intersect: the rise of autonomous AI agents and the maturity of high-speed crypto rails (Solana).
 

@@ -1,16 +1,16 @@
-# Superteam Earn — Agentic Engineering Grant Application Packet
+# Superteam Earn - Agentic Engineering Grant Application Packet
 
-> Grant Program: Superteam Earn Agentic Engineering Grant ($200 USDG)  
-> Listing URL: [https://superteam.fun/earn/grants/agentic-engineering](https://superteam.fun/earn/grants/agentic-engineering)  
-> Project Name: Sivan payment Ai  
-> Target Track: Shipped Working Solana Product & Agentic AI Infrastructure  
+> Grant Program: Superteam Earn Agentic Engineering Grant ($200 USDG)
+> Listing URL: [https://superteam.fun/earn/grants/agentic-engineering](https://superteam.fun/earn/grants/agentic-engineering)
+> Project Name: Sivan payment Ai
+> Target Track: Shipped Working Solana Product & Agentic AI Infrastructure
 
 ---
 
 ## 🟣 APPLICATION FORM RESPONSES (COPY-PASTE READY)
 
 ### 1. 🟣 Project Title
-`Sivan payment Ai — Agentic Transaction Coordination Infrastructure`
+`Sivan payment Ai - Agentic Transaction Coordination Infrastructure`
 
 ---
 
@@ -22,7 +22,7 @@
 ### 3. 🟣 Project Description
 
 #### Problem Statement
-> As artificial intelligence transitions from generative conversation to autonomous execution, AI agents are increasingly tasked with executing commercial transactions—hiring human developers, procuring compute, and contracting with other agents. However, existing financial infrastructure lacks a native protocol for agentic identity, financial commitments, and trustless settlement. 
+> As artificial intelligence transitions from generative conversation to autonomous execution, AI agents are increasingly tasked with executing commercial transactions - hiring human developers, procuring compute, and contracting with other agents. However, existing financial infrastructure lacks a native protocol for agentic identity, financial commitments, and trustless settlement.
 >
 > Simultaneously, in emerging markets like Nigeria and across Africa, over 80% of informal digital commerce occurs inside messaging apps (Telegram, WhatsApp) without structured contracts or escrow-less protection, creating high counterparty risk and settlement friction.
 
@@ -40,7 +40,7 @@
 
 ### 5. 🟣 How I Will Use AI Tools
 > Sivan payment Ai was built by leveraging advanced AI coding tools (Claude 3.7, Codex via `solana.new`, and Google Antigravity pair-programming agents) to compress months of engineering into days:
-> 
+>
 > 1. Conversational Intent Parser: Built custom NLP modules translating unstructured Telegram/WhatsApp messages into structured transaction payloads in $< 12\text{ ms}$.
 > 2. Solana x402 Settlement Engine: Designed SPL Token transfer instructions and wallet balance reconciliation logic for USDC on Solana Devnet.
 > 3. Database Performance Optimization: Built bounded audit logging and composite indexes achieving sub-50ms query speeds and 0.18ms write latency.
@@ -50,13 +50,13 @@
 
 ### 6. 🟣 Goals and Milestones
 
-- [x] Milestone 1: Multi-Channel Intent Parser & State Machine Engine (Completed ✅)  
+- [x] Milestone 1: Multi-Channel Intent Parser & State Machine Engine (Completed ✅)
   Built natural language intent parser and strict state machine rules across Telegram, WhatsApp, and Web.
-- [x] Milestone 2: Solana SPL Token (USDC) x402 Payment Router (Completed ✅)  
+- [x] Milestone 2: Solana SPL Token (USDC) x402 Payment Router (Completed ✅)
   Integrated Solana Devnet SPL token facility creation, real-time webhook push notification cards, and automated fund releases.
-- [x] Milestone 3: Vercel Operations Console & Risk Controls (Completed ✅)  
+- [x] Milestone 3: Vercel Operations Console & Risk Controls (Completed ✅)
   Deployed live Vercel dashboard (`sivan-admin-hub-test.vercel.app`) with fee controls, risk tiers, and USDT/USDC toggles.
-- [ ] Milestone 4: Solana Mainnet Deployment & Agentic SDK (Next Phase 🚀)  
+- [ ] Milestone 4: Solana Mainnet Deployment & Agentic SDK (Next Phase 🚀)
   Deploy smart contracts to Solana Mainnet-Beta and launch open TypeScript SDK for AI agent developers.
 
 ---
@@ -108,7 +108,7 @@ help me apply for the agentic engineering grant by Superteam
 The AI on `solana.new` will generate your customized project summary, architecture breakdown, and Solana integration plan. Copy or export the response.
 
 ### Step 5: Create a Public Google Drive Folder
-Create a new folder in Google Drive named:  
+Create a new folder in Google Drive named:
 `Sivan-Agentic-Grant`
 
 ### Step 6: Upload Application Dossier Files
